@@ -2189,3 +2189,33 @@ async fn stale_failed_refresh_yields_to_newer_successful_session() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(sim.calls()["b2_authorize_account"], u64::from(tries) + 2);
 }
+
+#[tokio::test]
+async fn stored_session_rejects_each_missing_required_field() {
+    let sim = Simulator::new();
+    let client = sim_client(&sim, "test-key").await;
+    let base = to_stored(&client.inner.credentials, &client.inner.current().0);
+    let mut cases = Vec::new();
+    let mut missing_key_id = base.clone();
+    missing_key_id.application_key_id.clear();
+    cases.push(("application key ID", missing_key_id));
+    let mut missing_token = base.clone();
+    missing_token.authorization_token.clear();
+    cases.push(("authorization token", missing_token));
+    let mut invalid_token = base.clone();
+    invalid_token.authorization_token = "bad\nheader".into();
+    cases.push(("invalid authorization header", invalid_token));
+    let mut missing_recommended = base.clone();
+    missing_recommended.recommended_part_size = 0;
+    cases.push(("recommended part size", missing_recommended));
+    let mut missing_minimum = base;
+    missing_minimum.absolute_minimum_part_size = 0;
+    cases.push(("absolute minimum part size", missing_minimum));
+
+    for (field, stored) in cases {
+        assert!(
+            session_from_stored(stored, HostPolicy::Danger).is_err(),
+            "a stored session missing {field} must not be reused"
+        );
+    }
+}

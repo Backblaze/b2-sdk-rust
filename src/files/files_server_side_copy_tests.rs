@@ -290,6 +290,15 @@ fn info_response(key_id: Option<(&str, &str)>, content_type: &str) -> String {
 fn key() -> crate::encryption::SseCustomerKey {
     crate::encryption::SseCustomerKey::new([42; 32])
 }
+
+#[test]
+fn copy_has_sse_key_detects_either_side_but_not_a_plain_copy() {
+    assert!(!super::copy_has_sse_key(&CopyOptions::default()));
+    let source_only = CopyOptions::default().with_source_sse(key(), None);
+    assert!(super::copy_has_sse_key(&source_only));
+    let destination_only = CopyOptions::default().with_destination_sse(key(), None);
+    assert!(super::copy_has_sse_key(&destination_only));
+}
 #[tokio::test]
 async fn copy_rekey_swaps_key_id_case_insensitively() {
     let (client, mock) = setup().await;
