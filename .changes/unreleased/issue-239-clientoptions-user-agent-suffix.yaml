@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `ClientOptions::user_agent_suffix` to `ClientOptions::with_user_agent_suffix` (consuming `self`)."

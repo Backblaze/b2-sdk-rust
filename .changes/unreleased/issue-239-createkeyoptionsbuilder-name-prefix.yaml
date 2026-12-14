@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `CreateKeyOptionsBuilder::name_prefix` to `CreateKeyOptionsBuilder::with_name_prefix` (consuming `self`)."

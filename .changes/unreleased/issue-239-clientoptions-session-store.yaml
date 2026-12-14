@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `ClientOptions::session_store` to `ClientOptions::with_session_store` (consuming `self`)."

@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `CorsRule::allowed_header_names` to the field getter `CorsRule::allowed_headers`."

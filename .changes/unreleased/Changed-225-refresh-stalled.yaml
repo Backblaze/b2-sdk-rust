@@ -1,2 +1,0 @@
-kind: Changed
-body: Report stalled authorization refresh waits with a dedicated error kind.

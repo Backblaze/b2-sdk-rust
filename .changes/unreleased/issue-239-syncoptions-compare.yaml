@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `SyncOptions::compare` to `SyncOptions::with_compare` (consuming `self`)."

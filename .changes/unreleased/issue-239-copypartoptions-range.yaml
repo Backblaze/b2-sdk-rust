@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `CopyPartOptions::range` to `CopyPartOptions::with_range` (consuming `self`)."

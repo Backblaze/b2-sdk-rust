@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `CreateKeyOptionsBuilder::lifetime` to `CreateKeyOptionsBuilder::with_lifetime` (consuming `self`)."

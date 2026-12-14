@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `CopyPartOptions::source_sse` to `CopyPartOptions::with_source_sse` (consuming `self`)."
