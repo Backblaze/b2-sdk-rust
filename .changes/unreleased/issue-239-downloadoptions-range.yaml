@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `DownloadOptions::range` to `DownloadOptions::with_range` (consuming `self`)."

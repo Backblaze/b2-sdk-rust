@@ -1,2 +1,0 @@
-kind: Changed
-body: "**Breaking:** 0.2.0 renames `SyncOptions::dry_run` to `SyncOptions::with_dry_run` (consuming `self`)."

@@ -64,6 +64,14 @@ Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until 
 - Declare Rust 1.88.0 as the minimum supported Rust version and check it in CI.
 
 - Add a full Rust SDK usage guide and compiled workflow examples.
+- Expose cancellation of unfinished large uploads through FilesClient.
+- Expose paginated listing of uploaded parts through FilesClient.
+- Expose paginated listing of unfinished large uploads through FilesClient.
+- Add `Simulator::with_credentials` for exact Basic credential checks in offline tests; `Simulator::new` remains permissive.
+- Allow configuring the client connection timeout.
+- Allow configuring the client retry policy.
+- Allow configuring the API response idle timeout.
+- Allow configuring the transfer idle timeout.
 
 ### Changed
 
@@ -88,6 +96,11 @@ Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until 
 - The CI coverage job enforces a line coverage floor for SDK library code, with test modules excluded.
 - **Breaking:** Secret<T> now requires T: Zeroize; use owned zeroizable buffers such as String or Vec<u8> instead of &str. Secret<T> equality also requires T: AsRef<[u8]>; compare other wrapped types explicitly after expose(). ClientOptions::danger_accept_any_host() and HostPolicy::Danger are unavailable in default release builds; enable the simulator feature for an explicit test-host override. Ordinary serialization of AuthorizeAccountResponse now omits authorizationToken; read the field directly when forwarding it, and use StoredSession::to_persisted_json() to persist a session with its token in a protected store.
 - Release tags require a successful full mutation-test run for the release commit.
+- Align cryptographic hash dependencies to reduce duplicate transitive crates.
+- Multipart sources implementing `UploadBody::reopen` reread part ranges on retry instead of retaining part-sized buffers. Single-pass sources retain one part at a time, spill oversized chunks to a temporary file, and send a trailing SHA-1 digest.
+- `SyncOptions::concurrency` accepts values in 1..=32 and rejects others with `InvalidConfig`; the default is 4.
+- Report stalled authorization refresh waits with a dedicated error kind.
+- Set the default connect timeout to 46 seconds, API response idle timeout to 1200 seconds for long copy calls, and transfer idle timeout to 128 seconds for stalled streams.
 
 ### Fixed
 
@@ -152,6 +165,8 @@ Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until 
 - Restrict adopted endpoints to documented B2 API, download, S3, and upload-pod host patterns, and limit the permissive host override to development or explicit simulator builds.
 - The client now reauthorizes at most once per API operation across retries. Control-plane API errors now redact credentials sent in the request as well as credentials found in the response.
 - Reconcile unreadable multipart finish acknowledgments without cancelling a possibly committed file, and reject a conflicting service checksum. A matching service SHA-1 now verifies resumed uploads and both known- and unknown-length single-pass streams. Start metadata alone leaves resumed uploads unverified.
+- Apply the configured retry policy to authorization requests.
+- Harden server error text and improve upload limits, token renewal, retry jitter, and download resume accounting.
 
 ### Security
 
