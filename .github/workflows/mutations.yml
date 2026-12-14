@@ -136,7 +136,7 @@ jobs:
             targets=(-C=--lib -C=--test=client_auth_persistence)
           fi
           set +e
-          cargo mutants --test-tool nextest --all-features --jobs 2 --timeout 600 "${scope[@]}" -C=--locked "${targets[@]}"
+          cargo mutants --test-tool nextest --all-features --jobs 1 --timeout 600 "${scope[@]}" -C=--locked "${targets[@]}"
           result=$?
           set -e
           python3 scripts/mutation-result.py "$result" mutants.out/outcomes.json
