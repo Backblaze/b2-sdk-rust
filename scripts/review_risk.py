@@ -84,8 +84,25 @@ def classify(files, author, labels, policy, author_is_agent=False):
     return tier, required, reasons
 
 
-def count_approvals(reviews, author, head_sha):
-    """Human logins whose latest review approves the head commit, and blockers."""
+def reviewer_permission(login):
+    """Repository role for a reviewer; a missing collaborator has no access."""
+    repo = os.environ["GITHUB_REPOSITORY"]
+    try:
+        out = subprocess.run(
+            ["gh", "api", f"repos/{repo}/collaborators/{login}/permission"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        if "HTTP 404" in (error.stderr or ""):
+            return "none"
+        raise
+    access = json.loads(out)
+    return access.get("role_name") or access.get("permission", "none")
+
+
+def count_approvals(reviews, author, head_sha, permission_lookup=None):
+    """Latest reviews from write-access humans: head approvals and blockers."""
+    permission_lookup = permission_lookup or reviewer_permission
     latest = {}
     for r in reviews:
         user = r.get("user")
@@ -94,18 +111,30 @@ def count_approvals(reviews, author, head_sha):
         if r["state"] in ("COMMENTED", "PENDING"):
             continue
         latest[user["login"]] = r
-    approvers = [u for u, r in latest.items() if r["state"] == "APPROVED" and r["commit_id"] == head_sha]
-    blockers = [u for u, r in latest.items() if r["state"] == "CHANGES_REQUESTED"]
+    permissions = {}
+
+    def can_write(login):
+        if login not in permissions:
+            permissions[login] = permission_lookup(login) in ("admin", "maintain", "write")
+        return permissions[login]
+
+    approvers = [
+        u for u, r in latest.items()
+        if r["state"] == "APPROVED" and r["commit_id"] == head_sha and can_write(u)
+    ]
+    blockers = [
+        u for u, r in latest.items() if r["state"] == "CHANGES_REQUESTED" and can_write(u)
+    ]
     return approvers, blockers
 
 
-def evaluate(pr, files, reviews, policy):
+def evaluate(pr, files, reviews, policy, permission_lookup=None):
     """Return (ok, markdown lines) for a PR."""
     author = pr["user"]["login"]
     agent = is_agent(pr["user"])
     labels = [l["name"] for l in pr.get("labels", [])]
     tier, required, reasons = classify(files, author, labels, policy, agent)
-    approvers, blockers = count_approvals(reviews, author, pr["head"]["sha"])
+    approvers, blockers = count_approvals(reviews, author, pr["head"]["sha"], permission_lookup)
     ok = len(approvers) >= required and not blockers
     if agent:
         director = directed_by(pr.get("body"))
