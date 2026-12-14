@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::files::compose::{ComposeOptions, ComposePart};
-use b2_sdk::files::copy::CopyRange;
-use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
-use b2_sdk::types::{BucketId, FileId};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::compose::{ComposeOptions, ComposePart};
+use backblaze::files::copy::CopyRange;
+use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+use backblaze::types::{BucketId, FileId};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http::{Request, Response};
@@ -88,15 +88,15 @@ async fn documented_compose_wire_fixtures_decode_and_send_ordered_hashes() {
     ];
     let options = ComposeOptions::default()
         .with_whole_file_sha1(
-            b2_sdk::types::Sha1Digest::from_hex("0123456789012345678901234567890123456789")
+            backblaze::types::Sha1Digest::from_hex("0123456789012345678901234567890123456789")
                 .unwrap(),
         )
         .with_last_modified_millis(1234)
-        .with_retention(b2_sdk::files::retention::FileRetention::new(
-            b2_sdk::types::RetentionMode::Governance,
+        .with_retention(backblaze::files::retention::FileRetention::new(
+            backblaze::types::RetentionMode::Governance,
             std::time::UNIX_EPOCH + std::time::Duration::from_millis(2_000_000_000_000),
         ))
-        .with_legal_hold(b2_sdk::types::LegalHold::On);
+        .with_legal_hold(backblaze::types::LegalHold::On);
     let file = client
         .files()
         .compose(&bucket, "output", parts, options)

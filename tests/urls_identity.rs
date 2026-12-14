@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Bucket identities for prefix-scoped authorized URLs.
-use b2_sdk::buckets::{BucketCreate, BucketFilter, BucketUpdate};
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::{BucketId, bucket::Bucket};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::buckets::{BucketCreate, BucketFilter, BucketUpdate};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::{BucketId, bucket::Bucket};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -304,8 +304,8 @@ fn native_url_documents_a_raw_path_sending_recipe() {
 #[cfg(feature = "reqwest-backend")]
 #[tokio::test]
 async fn native_url_recipe_sends_exact_dot_segments_on_wire() {
-    use b2_sdk::transport::{HostPolicy, ReqwestTransport};
-    use b2_sdk::types::BucketName;
+    use backblaze::transport::{HostPolicy, ReqwestTransport};
+    use backblaze::types::BucketName;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     if let Ok(address) = std::env::var("B2_NATIVE_URL_RECIPE_CHILD") {

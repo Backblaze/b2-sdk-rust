@@ -18,7 +18,7 @@ Wave: 2. Depends on: foundation (Wave 0), files-download-content (shared `Downlo
 
 - `src/files/download.rs`: add `download_by_id` as a second entry point into the existing `DownloadReader` path; expose `DownloadOptions::sse_customer_key(SseCustomerKey)` and apply the key to by-name and by-ID requests. No second validator. Include a compiling encrypted-download rustdoc example and typed error handling guidance.
 - `src/files/mod.rs`: expose `files().download_by_id`.
-- `src/encryption.rs`: introduce publicly accessible `b2_sdk::encryption::SseCustomerKey` as specified by enc-sse-c, including 32-byte validation, zeroization, redaction and sensitive header derivation; Wave 3 extends this same type.
+- `src/encryption.rs`: introduce publicly accessible `backblaze::encryption::SseCustomerKey` as specified by enc-sse-c, including 32-byte validation, zeroization, redaction and sensitive header derivation; Wave 3 extends this same type.
 - `Cargo.toml`: add secrecy 0.10.3 and zeroize 1.9.2 for key ownership/zeroization, md-5 0.11.0 for the protocol checksum, and base64 0.23.1 for wire encoding.
 - `src/error.rs`, `src/transport/host.rs` and a shared redaction helper: sanitize by-ID and resume failures; use a fixed status message for non-JSON bodies and remove the file ID, URL, key and fingerprint from diagnostics while preserving status and B2 code.
 - `src/client.rs`: thread the optional sensitive header set through `download_response` and `download_with_retry` and retain it in the reader for every refresh and resume.

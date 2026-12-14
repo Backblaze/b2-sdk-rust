@@ -11,7 +11,7 @@ owner: team:applied-ai
 
 # B2 SDK for Rust architecture
 
-`b2-sdk` is an async Rust client for the [Backblaze B2 Native API](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api)
+`backblaze` is an async Rust client for the [Backblaze B2 Native API](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api)
 (`/b2api/v4/`) built on `tokio` and `reqwest`. The feature specs use the Go SDK
 ([`blazer`](https://github.com/Backblaze/blazer)) and the Python SDK as references.
 

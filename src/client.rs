@@ -171,8 +171,8 @@ impl ClientOptions {
     /// Injects a custom [`HttpTransport`] (the test seam uses this to supply the simulator).
     ///
     /// ```
-    /// # use b2_sdk::client::*;
-    /// # use b2_sdk::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
+    /// # use backblaze::client::*;
+    /// # use backblaze::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
     /// # fn configure(options: ClientOptions, transport: Arc<dyn HttpTransport>) {
     /// let options = options.with_transport(transport);
     /// # let _ = options;
@@ -186,8 +186,8 @@ impl ClientOptions {
     /// Overrides the base URL `b2_authorize_account` is sent to.
     ///
     /// ```
-    /// # use b2_sdk::client::*;
-    /// # use b2_sdk::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
+    /// # use backblaze::client::*;
+    /// # use backblaze::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
     /// # fn configure(options: ClientOptions, api_base: impl Into<String>) {
     /// let options = options.with_api_base(api_base);
     /// # let _ = options;
@@ -201,8 +201,8 @@ impl ClientOptions {
     /// Appends a caller suffix to the `User-Agent` (rejected at construction if it contains CR/LF).
     ///
     /// ```
-    /// # use b2_sdk::client::*;
-    /// # use b2_sdk::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
+    /// # use backblaze::client::*;
+    /// # use backblaze::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
     /// # fn configure(options: ClientOptions, suffix: impl Into<String>) {
     /// let options = options.with_user_agent_suffix(suffix);
     /// # let _ = options;
@@ -216,8 +216,8 @@ impl ClientOptions {
     /// Supplies a custom [`SessionStore`] in place of the in-memory default.
     ///
     /// ```
-    /// # use b2_sdk::client::*;
-    /// # use b2_sdk::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
+    /// # use backblaze::client::*;
+    /// # use backblaze::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
     /// # fn configure(options: ClientOptions, store: Arc<dyn SessionStore>) {
     /// let options = options.with_session_store(store);
     /// # let _ = options;
@@ -234,8 +234,8 @@ impl ClientOptions {
     #[cfg(any(debug_assertions, feature = "simulator"))]
     ///
     /// ```
-    /// # use b2_sdk::client::*;
-    /// # use b2_sdk::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
+    /// # use backblaze::client::*;
+    /// # use backblaze::{transport::HttpTransport, auth::SessionStore}; use std::sync::Arc;
     /// # fn configure(options: ClientOptions) {
     /// let options = options.with_danger_accept_any_host();
     /// # let _ = options;
@@ -519,7 +519,7 @@ impl Client {
     /// remain fatal and are returned directly.
     ///
     /// ```no_run
-    /// # fn inspect(client: &b2_sdk::Client) {
+    /// # fn inspect(client: &backblaze::Client) {
     /// let report = client.take_persistence_warnings();
     /// for warning in report.warnings {
     ///     eprintln!("cache step {:?}: {:?}", warning.operation, warning.error.kind());

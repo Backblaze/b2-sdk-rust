@@ -151,8 +151,8 @@ impl WebhookTarget {
     /// Set custom headers, whose values are secret.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::notifications::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: WebhookTarget, value: Vec<CustomHeader>) {
     /// let options = options.with_custom_headers(value);
     /// # let _ = options;
@@ -165,8 +165,8 @@ impl WebhookTarget {
     /// Set the webhook signing secret.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::notifications::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: WebhookTarget, value: impl Into<String>) {
     /// let options = options.with_signing_secret(value);
     /// # let _ = options;
@@ -179,8 +179,8 @@ impl WebhookTarget {
     /// Set the service batch size.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::notifications::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: WebhookTarget, value: u32) {
     /// let options = options.with_max_events_per_batch(value);
     /// # let _ = options;
@@ -197,7 +197,7 @@ impl WebhookTarget {
     /// Return the custom headers, when present.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::WebhookTarget;
+    /// # use backblaze::buckets::notifications::WebhookTarget;
     /// # fn inspect(value: &WebhookTarget) {
     /// let field = value.custom_headers();
     /// # let _ = field;
@@ -209,7 +209,7 @@ impl WebhookTarget {
     /// Return the redacting signing-secret wrapper, when present.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::WebhookTarget;
+    /// # use backblaze::buckets::notifications::WebhookTarget;
     /// # fn inspect(value: &WebhookTarget) {
     /// let field = value.signing_secret();
     /// # let _ = field;
@@ -221,7 +221,7 @@ impl WebhookTarget {
     /// Return the batch size, when present.
     ///
     /// ```
-    /// # use b2_sdk::buckets::notifications::WebhookTarget;
+    /// # use backblaze::buckets::notifications::WebhookTarget;
     /// # fn inspect(value: &WebhookTarget) {
     /// let field = value.max_events_per_batch();
     /// # let _ = field;

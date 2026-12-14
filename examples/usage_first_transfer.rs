@@ -2,8 +2,8 @@
 #[cfg(feature = "unstable-data-plane")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use b2_sdk::files::download::DownloadOptions;
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use bytes::Bytes;
     use tokio::io::AsyncReadExt;
 

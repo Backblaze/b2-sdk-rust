@@ -5,7 +5,7 @@ and the same version published to crates.io. The changelog follows
 [blazer's Changie flow](https://github.com/Backblaze/blazer/blob/main/RELEASE.md): fragments in
 `.changes/unreleased/` are batched and merged by [Changie](https://changie.dev).
 
-The repository is currently private. The manifest names the crate `b2-sdk`, sets
+The repository is currently private. The manifest names the crate `backblaze`, sets
 `version = "0.1.0"` and `publish = true` (prepared by #118). The
 [`Release` workflow](.github/workflows/release.yml) runs a publish dry-run, while its separate
 upload job requires explicit human enablement, public repository visibility and approval in the

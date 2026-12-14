@@ -41,8 +41,8 @@ impl DownloadOptions {
     /// The process panic hook may still run; forced cancellation delivers the terminal callback asynchronously.
     ///
     /// ```
-    /// # use b2_sdk::files::download::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::download::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: DownloadOptions, callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static) {
     /// let options = options.with_progress(callback);
     /// # let _ = options;
@@ -58,9 +58,9 @@ impl DownloadOptions {
     /// Supply the customer-managed key for an SSE-C encrypted object.
     ///
     /// ```
-    /// # use b2_sdk::files::download::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: DownloadOptions, key: b2_sdk::encryption::SseCustomerKey) {
+    /// # use backblaze::files::download::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: DownloadOptions, key: backblaze::encryption::SseCustomerKey) {
     /// let options = options.with_sse_customer_key(key);
     /// # let _ = options;
     /// # }
@@ -86,8 +86,8 @@ impl DownloadOptions {
     /// reported object length proves the offset exists. For a whole-object request, 416 is an error.
     ///
     /// ```
-    /// # use b2_sdk::files::download::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::download::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: DownloadOptions, offset: i64, length: i64) {
     /// let options = options.with_range(offset, length);
     /// # let _ = options;
@@ -599,9 +599,9 @@ impl FilesClient {
     /// retain that key. Inspect [`Error::kind`] and [`Error::status`] to classify failures.
     ///
     /// ```no_run
-    /// # async fn example(client: &b2_sdk::Client, id: &b2_sdk::types::FileId, key: [u8; 32]) -> Result<(), b2_sdk::Error> {
-    /// use b2_sdk::encryption::SseCustomerKey;
-    /// use b2_sdk::files::download::DownloadOptions;
+    /// # async fn example(client: &backblaze::Client, id: &backblaze::types::FileId, key: [u8; 32]) -> Result<(), backblaze::Error> {
+    /// use backblaze::encryption::SseCustomerKey;
+    /// use backblaze::files::download::DownloadOptions;
     /// let options = DownloadOptions::default().with_sse_customer_key(SseCustomerKey::new(key));
     /// let reader = client.files().download_by_id(id, options).await?;
     /// # let _ = reader;

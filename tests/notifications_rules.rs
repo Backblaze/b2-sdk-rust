@@ -1,5 +1,5 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::buckets::notifications::{
+use backblaze::buckets::notifications::{
     CustomHeader, NotificationEvent, NotificationRule, NotificationTarget, WebhookTarget,
 };
 use serde_json::json;
@@ -48,9 +48,9 @@ fn notifications_r4_serialization_shape() {
     assert!(encoded.get("maxEventsPerBatch").is_none());
 }
 
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::BucketId;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::BucketId;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::Value;
@@ -229,7 +229,7 @@ async fn notifications_r5_invalid_names_rejected_no_calls() {
             .set_notification_rules(&BucketId::new("bucket").unwrap(), rules)
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert!(mock.calls.lock().unwrap().is_empty());
 }
@@ -476,7 +476,7 @@ async fn notifications_callback_error_aborts_before_write() {
         .await;
     assert!(matches!(
         result,
-        Err(b2_sdk::buckets::notifications::NotificationUpdateError::Callback("refuse update"))
+        Err(backblaze::buckets::notifications::NotificationUpdateError::Callback("refuse update"))
     ));
     assert_eq!(
         result.unwrap_err().to_string(),
@@ -556,7 +556,7 @@ fn webhook_unknown_fields_survive_and_are_not_debugged() {
 
 #[tokio::test]
 async fn notification_read_preserves_error_status_and_rejects_malformed_success() {
-    use b2_sdk::buckets::notifications::NotificationUpdateError;
+    use backblaze::buckets::notifications::NotificationUpdateError;
     use std::error::Error as _;
     let (client, mock) = setup().await;
     let bucket = BucketId::new("bucket").unwrap();
@@ -580,7 +580,7 @@ async fn notification_read_preserves_error_status_and_rejects_malformed_success(
     let cause = error
         .source()
         .unwrap()
-        .downcast_ref::<b2_sdk::Error>()
+        .downcast_ref::<backblaze::Error>()
         .unwrap();
     assert_eq!(cause.status(), Some(403));
 
@@ -589,13 +589,13 @@ async fn notification_read_preserves_error_status_and_rejects_malformed_success(
         .notification_rules(&bucket)
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert_eq!(mock.calls.lock().unwrap().len(), 2);
 }
 
 #[test]
 fn notification_targets_preserve_future_values_and_typed_settings() {
-    use b2_sdk::buckets::notifications::UnknownTarget;
+    use backblaze::buckets::notifications::UnknownTarget;
     let future = UnknownTarget::new("future-target");
     assert_eq!(future.raw()["targetType"], "future-target");
     let future: NotificationTarget = serde_json::from_value(json!({
@@ -651,7 +651,7 @@ async fn notification_update_rejects_malformed_success_result() {
         .set_notification_rules(&BucketId::new("bucket").unwrap(), vec![rule("alerts")])
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     let calls = mock.calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].2["eventNotificationRules"][0]["name"], "alerts");

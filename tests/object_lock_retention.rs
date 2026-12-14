@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::files::retention::{FileRetention, FileRetentionState, UpdateRetentionOptions};
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::FileId;
-use b2_sdk::types::RetentionMode;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::retention::{FileRetention, FileRetentionState, UpdateRetentionOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::FileId;
+use backblaze::types::RetentionMode;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::{Value, json};
@@ -178,7 +178,7 @@ async fn unknown_mode_and_pre_epoch_rejected_without_request() {
             )
             .await
             .unwrap_err();
-        assert_eq!(err.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(err.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert!(mock.calls.lock().unwrap().is_empty());
 }
@@ -192,7 +192,7 @@ async fn empty_identifiers_rejected_without_request() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert!(FileId::new("").is_err());
     assert!(mock.calls.lock().unwrap().is_empty());
@@ -236,12 +236,12 @@ fn retention_read_states_preserve_unreadable_unset_and_missing() {
         ),
     ] {
         base["fileRetention"] = wire;
-        let info: b2_sdk::files::FileInfo = serde_json::from_value(base.clone()).unwrap();
+        let info: backblaze::files::FileInfo = serde_json::from_value(base.clone()).unwrap();
         assert_eq!(info.retention_state().unwrap(), expected);
         assert_eq!(info.version.retention_state().unwrap(), expected);
     }
     base.as_object_mut().unwrap().remove("fileRetention");
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(base).unwrap();
+    let info: backblaze::files::FileInfo = serde_json::from_value(base).unwrap();
     assert_eq!(info.retention_state().unwrap(), None);
 }
 #[test]
@@ -249,7 +249,7 @@ fn retention_read_set_preserves_unknown_mode() {
     let mut base: Value =
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     base["fileRetention"] = json!({"isClientAuthorizedToRead":true,"value":{"mode":"future","retainUntilTimestamp":123}});
-    let version: b2_sdk::types::file::FileVersion = serde_json::from_value(base).unwrap();
+    let version: backblaze::types::file::FileVersion = serde_json::from_value(base).unwrap();
     let Some(FileRetentionState::Set(value)) = version.retention_state().unwrap() else {
         panic!("expected set")
     };
@@ -325,7 +325,7 @@ async fn update_retention_rejects_wrong_identity_and_incomplete_response() {
             .update_retention(&id(), "name", None, UpdateRetentionOptions::default())
             .await
             .unwrap_err();
-        assert_eq!(err.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(err.kind(), backblaze::ErrorKind::Serialization);
         assert_eq!(mock.calls.lock().unwrap().len(), 1);
     }
 }
@@ -334,7 +334,7 @@ fn malformed_retention_read_does_not_look_unset() {
     let mut base: Value =
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     base["fileRetention"] = json!({"isClientAuthorizedToRead":true,"value":{"mode":"governance","retainUntilTimestamp":null}});
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(base).unwrap();
+    let info: backblaze::files::FileInfo = serde_json::from_value(base).unwrap();
     assert!(info.retention_state().is_err());
 }
 #[test]
@@ -364,15 +364,15 @@ async fn list_versions_retains_read_authorization_state() {
         json!({"files":[file],"nextFileName":null,"nextFileId":null}),
     )])
     .await;
-    let bucket = b2_sdk::types::BucketId::new("bucket").unwrap();
+    let bucket = backblaze::types::BucketId::new("bucket").unwrap();
     let mut stream = Box::pin(
         client
             .files()
-            .list_versions(&bucket, b2_sdk::files::ListOptions::default())
+            .list_versions(&bucket, backblaze::files::ListOptions::default())
             .unwrap(),
     );
     match stream.next().await.unwrap().unwrap() {
-        b2_sdk::files::FileEntry::File(version) => assert_eq!(
+        backblaze::files::FileEntry::File(version) => assert_eq!(
             version.retention_state().unwrap(),
             Some(FileRetentionState::Unauthorized)
         ),
@@ -428,7 +428,7 @@ async fn retention_timestamp_overflow_is_rejected_locally() {
             )
             .await
             .unwrap_err();
-        assert_eq!(err.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(err.kind(), backblaze::ErrorKind::InvalidConfig);
         assert!(mock.calls.lock().unwrap().is_empty());
     }
 }
@@ -491,7 +491,7 @@ async fn retention_update_rejects_malformed_success_payloads() {
             .update_retention(&id(), "name", None, UpdateRetentionOptions::default())
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(error.to_string().contains(diagnostic), "{error}");
         assert_eq!(mock.calls.lock().unwrap().len(), 1);
     }

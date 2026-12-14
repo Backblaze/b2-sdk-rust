@@ -1,7 +1,7 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::buckets::replication::{
+use backblaze::buckets::replication::{
     ReplicationConfiguration, ReplicationDestination, ReplicationRule, ReplicationSource,
 };
 use serde_json::{Value, json};
@@ -28,7 +28,7 @@ fn bucket_replication_config_r1_serde_roundtrip_sides_and_envelope() {
         let parsed: ReplicationConfiguration = serde_json::from_value(raw).unwrap();
         assert_eq!(serde_json::to_value(parsed).unwrap(), json!({}));
     }
-    let envelope: b2_sdk::types::bucket::ReadAuthorized =
+    let envelope: backblaze::types::bucket::ReadAuthorized =
         serde_json::from_value(json!({"isClientAuthorizedToRead":true,"value":expected})).unwrap();
     assert!(envelope.is_client_authorized_to_read);
     let value: Value = envelope.value.unwrap();
@@ -38,9 +38,9 @@ fn bucket_replication_config_r1_serde_roundtrip_sides_and_envelope() {
     );
 }
 
-use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-use b2_sdk::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::buckets::{BucketCreate, BucketUpdate};
+use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
+use backblaze::{Client, ClientOptions, ErrorKind};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::{Arc, Mutex};
@@ -385,8 +385,8 @@ async fn bucket_replication_config_r6_partial_update_on_unset_config_sends_suppl
 }
 #[test]
 fn bucket_replication_config_r8_parses_disabled_missing_priority_hidden_null_sides() {
-    use b2_sdk::buckets::replication::ReplicationRead;
-    let mut bucket: b2_sdk::buckets::Bucket =
+    use backblaze::buckets::replication::ReplicationRead;
+    let mut bucket: backblaze::buckets::Bucket =
         serde_json::from_value(readable_bucket(None)).unwrap();
     assert!(matches!(
         bucket.typed_replication_configuration().unwrap(),
@@ -420,7 +420,7 @@ fn bucket_replication_config_r8_parses_disabled_missing_priority_hidden_null_sid
 
 #[tokio::test]
 async fn replication_simulator_stores_and_preserves_configuration() {
-    use b2_sdk::buckets::replication::ReplicationRead;
+    use backblaze::buckets::replication::ReplicationRead;
     let (client, _capture) = setup().await;
     let config = ReplicationConfiguration::new(Some(source()), Some(destination()));
     let bucket = client
@@ -523,7 +523,7 @@ async fn replication_full_update_does_not_read_and_no_config_update_does_not_cle
         .unwrap();
     assert_eq!(
         updated.typed_replication_configuration().unwrap(),
-        b2_sdk::buckets::replication::ReplicationRead::Visible(config)
+        backblaze::buckets::replication::ReplicationRead::Visible(config)
     );
     let calls = capture.calls.lock().unwrap();
     assert_eq!(calls.len(), 2);
@@ -590,7 +590,7 @@ async fn replication_read_failure_preserves_service_error_as_source() {
     assert_eq!(error.kind(), ErrorKind::ReplicationUnreadable);
     let source = error
         .source()
-        .and_then(|source| source.downcast_ref::<b2_sdk::Error>())
+        .and_then(|source| source.downcast_ref::<backblaze::Error>())
         .expect("original B2 error retained");
     assert_eq!(
         (source.status(), source.b2_code()),
@@ -617,11 +617,11 @@ async fn replication_read_failure_preserves_transient_retry_classification() {
         .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())))
         .unwrap();
     let error = client.buckets().update(&id, options).await.unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ReplicationUnreadable);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationUnreadable);
     assert!(!error.is_retryable());
     let source = error
         .source()
-        .and_then(|source| source.downcast_ref::<b2_sdk::Error>())
+        .and_then(|source| source.downcast_ref::<backblaze::Error>())
         .expect("original B2 error retained");
     assert_eq!(
         (source.status(), source.b2_code()),

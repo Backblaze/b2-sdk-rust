@@ -1,4 +1,4 @@
-use b2_sdk::keys::Key;
+use backblaze::keys::Key;
 
 fn cannot_read_secret(key: Key) {
     let _ = key.application_key;

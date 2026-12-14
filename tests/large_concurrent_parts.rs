@@ -1,7 +1,7 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 //! Concurrency contracts use a simulator and a transport that forces out-of-order completion.
-use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions, UploadOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
+use backblaze::{Client, ClientOptions, UploadOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -161,13 +161,13 @@ async fn invalid_concurrency_fails_before_upload_requests() {
                 UploadOptions::default().with_concurrency(limit),
             )
             .await;
-        assert!(matches!(result, Err(ref e) if e.kind() == b2_sdk::ErrorKind::InvalidConfig));
+        assert!(matches!(result, Err(ref e) if e.kind() == backblaze::ErrorKind::InvalidConfig));
         assert_eq!(sim.calls(), before);
     }
 }
 
 struct Unknown(Bytes);
-impl b2_sdk::UploadBody for Unknown {
+impl backblaze::UploadBody for Unknown {
     fn len(&self) -> Option<u64> {
         None
     }
@@ -288,7 +288,7 @@ impl Drop for DropOwner {
     }
 }
 struct OversizedSinglePass(std::sync::Mutex<Option<Bytes>>);
-impl b2_sdk::UploadBody for OversizedSinglePass {
+impl backblaze::UploadBody for OversizedSinglePass {
     fn len(&self) -> Option<u64> {
         Some(10_000_001)
     }
@@ -383,7 +383,7 @@ async fn unknown_length_stream_uploads_parts_sequentially() {
     assert_eq!(result.content_length, 10_000_001);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::UploadVerification::Unavailable
+        backblaze::UploadVerification::Unavailable
     );
     assert_eq!(transport.peak.load(Ordering::SeqCst), 1);
     assert_eq!(
@@ -716,7 +716,7 @@ struct CountingSource {
     reads: Arc<AtomicUsize>,
     third_read: Arc<tokio::sync::Notify>,
 }
-impl b2_sdk::UploadBody for CountingSource {
+impl backblaze::UploadBody for CountingSource {
     fn len(&self) -> Option<u64> {
         self.known.then_some(15_000_000)
     }
@@ -916,7 +916,7 @@ async fn part_retry_stays_within_concurrency_bound_and_keeps_checksum() {
     .unwrap();
     assert_eq!(
         file.whole_file_verification(),
-        b2_sdk::UploadVerification::Verified
+        backblaze::UploadVerification::Verified
     );
     assert_eq!(transport.part1_attempts.load(Ordering::SeqCst), 2);
     assert_eq!(transport.peak.load(Ordering::SeqCst), 2);
@@ -1002,7 +1002,7 @@ async fn concurrent_and_sequential_uploads_store_original_bytes() {
     .unwrap();
     for size in [5_000_001, 10_000_001] {
         let input: Vec<u8> = (0..size).map(|n| (n % 251) as u8).collect();
-        let digest = b2_sdk::types::Sha1Digest(sha1::Sha1::digest(&input).into()).to_string();
+        let digest = backblaze::types::Sha1Digest(sha1::Sha1::digest(&input).into()).to_string();
         for concurrency in [1, 2, 4] {
             let file = client
                 .files()
@@ -1021,7 +1021,7 @@ async fn concurrent_and_sequential_uploads_store_original_bytes() {
                 .files()
                 .download_by_id(
                     &file.file_id,
-                    b2_sdk::files::download::DownloadOptions::default(),
+                    backblaze::files::download::DownloadOptions::default(),
                 )
                 .await
                 .unwrap();
@@ -1033,7 +1033,7 @@ async fn concurrent_and_sequential_uploads_store_original_bytes() {
             assert_eq!(actual, input, "size={size}, concurrency={concurrency}");
             assert_eq!(
                 reader.verification(),
-                b2_sdk::files::download::Verification::Verified
+                backblaze::files::download::Verification::Verified
             );
         }
     }
@@ -1042,7 +1042,7 @@ async fn concurrent_and_sequential_uploads_store_original_bytes() {
 #[test]
 fn concurrent_upload_future_is_send_and_static() {
     fn assert_send_static<T: Send + 'static>(_: T) {}
-    fn check(client: Client, bucket: b2_sdk::types::BucketId) {
+    fn check(client: Client, bucket: backblaze::types::BucketId) {
         assert_send_static(async move {
             client
                 .files()
@@ -1069,10 +1069,10 @@ proptest::proptest! {
             let client=Client::new("id","simulator-key",ClientOptions::new().with_transport(Arc::new(sim)).with_api_base("http://b2sim.invalid").with_danger_accept_any_host()).await.unwrap();
             let size=5_000_000+extra;
             let input:Vec<u8>=(0..size).map(|n| (n as u8).wrapping_add(seed)).collect();
-            let expected=b2_sdk::types::Sha1Digest(sha1::Sha1::digest(&input).into()).to_string();
+            let expected=backblaze::types::Sha1Digest(sha1::Sha1::digest(&input).into()).to_string();
             let file=client.files().upload(&bucket,"property",Bytes::copy_from_slice(&input),UploadOptions::default().with_part_size(5_000_000).with_concurrency(concurrency)).await.unwrap();
             assert_eq!(file.file_info.get("large_file_sha1"),Some(&expected));
-            let mut reader=client.files().download_by_id(&file.file_id,b2_sdk::files::download::DownloadOptions::default()).await.unwrap();
+            let mut reader=client.files().download_by_id(&file.file_id,backblaze::files::download::DownloadOptions::default()).await.unwrap();
             let mut actual=Vec::new(); use futures_util::StreamExt as _;
             while let Some(chunk)=reader.next().await { actual.extend_from_slice(&chunk.unwrap()); }
             assert_eq!(actual,input);

@@ -2,10 +2,10 @@
 //! Lifecycle rule contracts through public bucket operations.
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::buckets::lifecycle::{LifecycleRule, LifecycleRules};
-use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-use b2_sdk::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::buckets::lifecycle::{LifecycleRule, LifecycleRules};
+use backblaze::buckets::{BucketCreate, BucketUpdate};
+use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
+use backblaze::{Client, ClientOptions, ErrorKind};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::{Value, json};

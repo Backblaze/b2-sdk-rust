@@ -15,7 +15,7 @@
 //!
 //! ```no_run
 //! # #[cfg(feature = "reqwest-backend")]
-//! use b2_sdk::transport::{HostPolicy, HttpTransport, ReqwestTransport};
+//! use backblaze::transport::{HostPolicy, HttpTransport, ReqwestTransport};
 //! # #[cfg(feature = "reqwest-backend")]
 //! use futures_util::StreamExt;
 //! # #[cfg(feature = "reqwest-backend")]

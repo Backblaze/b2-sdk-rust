@@ -66,8 +66,8 @@ impl ComposeCancellation {
 /// Options for a composed file. Customer-managed encryption keys are not supported.
 ///
 /// ```compile_fail
-/// use b2_sdk::files::compose::ComposeOptions;
-/// use b2_sdk::encryption::SseCustomerKey;
+/// use backblaze::files::compose::ComposeOptions;
+/// use backblaze::encryption::SseCustomerKey;
 /// let _ = ComposeOptions::default().with_customer_key(SseCustomerKey::new([0; 32]));
 /// ```
 #[derive(Default)]
@@ -83,8 +83,8 @@ impl ComposeOptions {
     /// Set the content type of the composed file.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ComposeOptions, value: impl Into<String>) {
     /// let options = options.with_content_type(value);
     /// # let _ = options;
@@ -97,9 +97,9 @@ impl ComposeOptions {
     /// Record a caller-provided whole-file checksum.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: b2_sdk::types::Sha1Digest) {
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: ComposeOptions, value: backblaze::types::Sha1Digest) {
     /// let options = options.with_whole_file_sha1(value);
     /// # let _ = options;
     /// # }
@@ -111,8 +111,8 @@ impl ComposeOptions {
     /// Record the source modification time in milliseconds.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ComposeOptions, value: u64) {
     /// let options = options.with_last_modified_millis(value);
     /// # let _ = options;
@@ -125,9 +125,9 @@ impl ComposeOptions {
     /// Apply output file retention.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: b2_sdk::files::retention::FileRetention) {
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: ComposeOptions, value: backblaze::files::retention::FileRetention) {
     /// let options = options.with_retention(value);
     /// # let _ = options;
     /// # }
@@ -139,9 +139,9 @@ impl ComposeOptions {
     /// Apply output legal hold.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: b2_sdk::types::LegalHold) {
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: ComposeOptions, value: backblaze::types::LegalHold) {
     /// let options = options.with_legal_hold(value);
     /// # let _ = options;
     /// # }
@@ -153,8 +153,8 @@ impl ComposeOptions {
     /// Attach a cooperative cancellation handle.
     ///
     /// ```
-    /// # use b2_sdk::files::compose::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::compose::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ComposeOptions, value: ComposeCancellation) {
     /// let options = options.with_cancellation(value);
     /// # let _ = options;
@@ -223,7 +223,7 @@ impl FilesClient {
     /// still be known to be unfinished. If cleanup fails or times out, the error exposes its ID
     /// via [`Error::orphaned_file_id`]; pass it to [`FilesClient::cancel_large_file`].
     /// ```no_run
-    /// # async fn cleanup(files: &b2_sdk::files::FilesClient, error: &b2_sdk::Error) -> Result<(), b2_sdk::Error> {
+    /// # async fn cleanup(files: &backblaze::files::FilesClient, error: &backblaze::Error) -> Result<(), backblaze::Error> {
     /// if let Some(id) = error.orphaned_file_id() {
     ///     files.cancel_large_file(id).await?;
     /// }

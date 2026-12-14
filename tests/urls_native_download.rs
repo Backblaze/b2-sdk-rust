@@ -1,8 +1,8 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Native download URL and authorization contracts through the public client.
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::{BucketId, BucketName};
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::{BucketId, BucketName};
+use backblaze::{Client, ClientOptions, ErrorKind};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::collections::VecDeque;
@@ -70,7 +70,7 @@ async fn setup() -> (Client, Arc<Mock>) {
 fn bucket() -> BucketName {
     BucketName::new("test-bucket").unwrap()
 }
-fn bound_bucket(client: &Client) -> b2_sdk::types::bucket::BucketRef {
+fn bound_bucket(client: &Client) -> backblaze::types::bucket::BucketRef {
     client.allowed_bucket_ref(&bucket_id()).unwrap()
 }
 fn bucket_id() -> BucketId {

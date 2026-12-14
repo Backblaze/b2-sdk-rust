@@ -60,7 +60,7 @@ fn transport_classification_preserves_only_sanitized_diagnostics() {
 }
 
 mod migrated_host_validation_tests {
-    use b2_sdk::transport::host::{HostPolicy, validate};
+    use backblaze::transport::host::{HostPolicy, validate};
 
     #[test]
     fn accepts_backblaze_https() {
@@ -198,8 +198,8 @@ mod migrated_host_validation_tests {
 #[cfg(feature = "reqwest-backend")]
 mod migrated_stream_tests {
     //! A local wire test proves the reqwest transport delivers bytes before the response ends.
-    use b2_sdk::transport::host::HostPolicy;
-    use b2_sdk::transport::{HttpTransport, ReqwestTransport};
+    use backblaze::transport::host::HostPolicy;
+    use backblaze::transport::{HttpTransport, ReqwestTransport};
     use bytes::Bytes;
     use futures_util::StreamExt;
     use http::Request;
@@ -554,8 +554,8 @@ mod migrated_stream_tests {
                 Err(error) => error,
             };
             assert_eq!(
-                b2_sdk::Error::from(error).kind(),
-                b2_sdk::ErrorKind::Timeout
+                backblaze::Error::from(error).kind(),
+                backblaze::ErrorKind::Timeout
             );
             return;
         }
@@ -912,7 +912,7 @@ mod migrated_stream_tests {
 
     #[tokio::test]
     async fn streaming_upload_has_no_whole_request_deadline() {
-        use b2_sdk::transport::RequestBody;
+        use backblaze::transport::RequestBody;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (ready_send, ready_receive) = tokio::sync::oneshot::channel();
@@ -959,7 +959,7 @@ mod migrated_stream_tests {
 
     #[tokio::test]
     async fn streaming_upload_silent_response_hits_api_ceiling() {
-        use b2_sdk::transport::RequestBody;
+        use backblaze::transport::RequestBody;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (ready_send, ready_receive) = tokio::sync::oneshot::channel();
@@ -987,8 +987,8 @@ mod migrated_stream_tests {
         tokio::time::advance(Duration::from_secs(1201)).await;
         tokio::task::yield_now().await;
         assert_eq!(
-            b2_sdk::Error::from(task.await.unwrap().unwrap_err()).kind(),
-            b2_sdk::ErrorKind::Timeout
+            backblaze::Error::from(task.await.unwrap().unwrap_err()).kind(),
+            backblaze::ErrorKind::Timeout
         );
         finish_send.send(()).unwrap();
         tokio::time::resume();
@@ -997,7 +997,7 @@ mod migrated_stream_tests {
 
     #[tokio::test]
     async fn reqwest_upload_sends_exact_length_without_chunked_encoding() {
-        use b2_sdk::transport::RequestBody;
+        use backblaze::transport::RequestBody;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let server = std::thread::spawn(move || {
@@ -1046,7 +1046,7 @@ mod migrated_stream_tests {
         path: &str,
         content_length: Option<usize>,
         write_body: impl FnOnce(&mut TcpStream) -> std::io::Result<()> + Send + 'static,
-    ) -> Result<http::Response<Bytes>, b2_sdk::transport::TransportError> {
+    ) -> Result<http::Response<Bytes>, backblaze::transport::TransportError> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::task::spawn_blocking(move || {
@@ -1140,7 +1140,7 @@ mod migrated_stream_tests {
 
     #[tokio::test]
     async fn response_bounds_over_ceiling_is_not_retried() {
-        use b2_sdk::retry::{self, CallClass, Idempotency, RetryPolicy, TokioSleeper};
+        use backblaze::retry::{self, CallClass, Idempotency, RetryPolicy, TokioSleeper};
         use std::future::ready;
 
         const LENGTH: usize = 256 * 1024 * 1024 + 1;
@@ -1164,7 +1164,7 @@ mod migrated_stream_tests {
             0,
             |_| {
                 api_attempts += 1;
-                ready(Err::<(), _>(b2_sdk::Error::from(error.clone())))
+                ready(Err::<(), _>(backblaze::Error::from(error.clone())))
             },
         )
         .await
@@ -1186,7 +1186,7 @@ mod migrated_stream_tests {
                 },
                 |(), _| {
                     upload_attempts += 1;
-                    ready(Err::<(), _>(b2_sdk::Error::from(error.clone())))
+                    ready(Err::<(), _>(backblaze::Error::from(error.clone())))
                 },
             )
             .await
@@ -1219,7 +1219,7 @@ mod migrated_stream_tests {
             error.to_string().contains("response is too large"),
             "{error}"
         );
-        assert!(!b2_sdk::Error::from(error).is_retryable());
+        assert!(!backblaze::Error::from(error).is_retryable());
     }
 
     #[tokio::test]
@@ -1229,8 +1229,8 @@ mod migrated_stream_tests {
                 .await
                 .unwrap_err();
             assert!(!format!("{error:?} {error}").contains("wire-canary"));
-            let error = b2_sdk::Error::from(error);
-            assert_eq!(error.kind(), b2_sdk::ErrorKind::Timeout);
+            let error = backblaze::Error::from(error);
+            assert_eq!(error.kind(), backblaze::ErrorKind::Timeout);
         }
     }
 
@@ -1244,14 +1244,14 @@ mod migrated_stream_tests {
         .await
         .expect_err("the response ended before the advertised length");
         assert_eq!(
-            b2_sdk::Error::from(error).kind(),
-            b2_sdk::ErrorKind::Timeout
+            backblaze::Error::from(error).kind(),
+            backblaze::ErrorKind::Timeout
         );
     }
 
     #[tokio::test]
     async fn invalid_endpoint_is_rejected_by_both_streaming_entry_points() {
-        use b2_sdk::transport::RequestBody;
+        use backblaze::transport::RequestBody;
         let transport = ReqwestTransport::new(HostPolicy::Strict).unwrap();
         let request = Request::get("/relative").body(Bytes::new()).unwrap();
         let download = transport
@@ -1268,7 +1268,7 @@ mod migrated_stream_tests {
 
     #[tokio::test]
     async fn upload_with_truncated_success_response_has_unknown_outcome() {
-        use b2_sdk::transport::RequestBody;
+        use backblaze::transport::RequestBody;
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::task::spawn_blocking(move || {
@@ -1290,8 +1290,8 @@ mod migrated_stream_tests {
         let request = server.await.unwrap().unwrap();
         assert!(request.starts_with("POST /upload HTTP/1.1"));
         assert_eq!(
-            b2_sdk::Error::from(error).kind(),
-            b2_sdk::ErrorKind::Timeout
+            backblaze::Error::from(error).kind(),
+            backblaze::ErrorKind::Timeout
         );
     }
 }

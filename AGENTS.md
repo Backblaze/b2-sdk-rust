@@ -24,7 +24,7 @@ This is a map, not a manual. Follow the pointers to the real source of truth.
 | [`RELEASE.md`](RELEASE.md) | Release steps and the `make release-check` security gate. |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting and the security-relevant areas. |
 | `.changes/` | changie fragments; `CHANGELOG.md` is generated from them, never hand-edited. |
-| [`src/`](src/lib.rs) | The `b2-sdk` library crate. Built from the specs in `docs/product-specs/` and the plans in `docs/exec-plans/active/`; the layout is in [`ARCHITECTURE.md`](ARCHITECTURE.md). |
+| [`src/`](src/lib.rs) | The `backblaze` library crate. Built from the specs in `docs/product-specs/` and the plans in `docs/exec-plans/active/`; the layout is in [`ARCHITECTURE.md`](ARCHITECTURE.md). |
 | `rust-sdk-demo` (local sibling checkout) | A sibling client-perspective demo/acceptance harness: one stub per capability, run against the in-crate simulator. Fill each stub as its feature lands. |
 | [`../b2-sdk-typescript`](https://github.com/backblaze-labs/b2-sdk-typescript) | Sibling SDK. Reference for API surface, simulator-based testing and wire shapes; not a template to copy line by line. |
 

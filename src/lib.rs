@@ -9,7 +9,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(test)]
-extern crate self as b2_sdk;
+extern crate self as backblaze;
 
 pub mod auth;
 pub mod buckets;

@@ -46,8 +46,8 @@ impl UploadResult {
     /// Whether the whole file was verified; multipart parts are always checked separately.
     ///
     /// ```
-    /// # fn check(result: &b2_sdk::files::upload::UploadResult) {
-    /// use b2_sdk::files::upload::UploadVerification;
+    /// # fn check(result: &backblaze::files::upload::UploadResult) {
+    /// use backblaze::files::upload::UploadVerification;
     /// match result.whole_file_verification() {
     ///     UploadVerification::Verified => println!("whole file verified"),
     ///     UploadVerification::Unavailable => println!("whole-file verification unavailable"),
@@ -204,8 +204,8 @@ impl ReplayableSource for Bytes {
 /// verification is `UploadVerification::Unavailable`.
 ///
 /// ```no_run
-/// # async fn upload(client: &b2_sdk::Client, bucket: &b2_sdk::types::BucketId) -> Result<(), b2_sdk::Error> {
-/// use b2_sdk::{UploadOptions, UploadStream};
+/// # async fn upload(client: &backblaze::Client, bucket: &backblaze::types::BucketId) -> Result<(), backblaze::Error> {
+/// use backblaze::{UploadOptions, UploadStream};
 /// use bytes::Bytes;
 /// let chunks = futures_util::stream::iter(vec![Ok(Bytes::from_static(b"example"))]);
 /// let result = client.files().upload(bucket, "example.txt", UploadStream::new(chunks), UploadOptions::default()).await?;
@@ -568,14 +568,14 @@ impl UploadOptions {
     /// The process panic hook may still run; forced cancellation delivers the terminal callback asynchronously.
     ///
     /// ```
-    /// use b2_sdk::UploadOptions;
+    /// use backblaze::UploadOptions;
     /// let options = UploadOptions::default().with_progress(|done, total| { let _ = (done, total); });
     /// # let _ = options;
     /// ```
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static) {
     /// let options = options.with_progress(callback);
     /// # let _ = options;
@@ -604,8 +604,8 @@ impl UploadOptions {
     /// bucket-default encryption or Object Lock. Invalid options fail before any request.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, name: impl Into<String>, value: impl Into<String>) {
     /// let options = options.with_file_info(name, value);
     /// # let _ = options;
@@ -619,9 +619,9 @@ impl UploadOptions {
     /// entry and contributes to the secure-header byte limit.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: UploadOptions, key: b2_sdk::encryption::SseCustomerKey) {
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: UploadOptions, key: backblaze::encryption::SseCustomerKey) {
     /// let options = options.with_customer_key(key);
     /// # let _ = options;
     /// # }
@@ -634,8 +634,8 @@ impl UploadOptions {
     /// Omission inherits the bucket default; it does not disable encryption.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions) {
     /// let options = options.with_sse_b2();
     /// # let _ = options;
@@ -648,9 +648,9 @@ impl UploadOptions {
     /// Request a typed server-side encryption mode for this upload.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: UploadOptions, request: impl Into<b2_sdk::encryption::EncryptionRequest>) {
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: UploadOptions, request: impl Into<backblaze::encryption::EncryptionRequest>) {
     /// let options = options.with_encryption(request);
     /// # let _ = options;
     /// # }
@@ -668,8 +668,8 @@ impl UploadOptions {
     /// account's recommended part size is used.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, bytes: u64) {
     /// let options = options.with_part_size(bytes);
     /// # let _ = options;
@@ -697,8 +697,8 @@ impl UploadOptions {
     /// and uploaded part is checked.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, enabled: bool) {
     /// let options = options.with_resume(enabled);
     /// # let _ = options;
@@ -717,8 +717,8 @@ impl UploadOptions {
     /// larger than a part, their memory is additional to the SDK's part buffers.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, limit: usize) {
     /// let options = options.with_concurrency(limit);
     /// # let _ = options;
@@ -731,9 +731,9 @@ impl UploadOptions {
     /// Supply a whole-file SHA-1 to verify and record for multipart uploads.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: UploadOptions, checksum: b2_sdk::types::Sha1Digest) {
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: UploadOptions, checksum: backblaze::types::Sha1Digest) {
     /// let options = options.with_whole_file_sha1(checksum);
     /// # let _ = options;
     /// # }
@@ -745,9 +745,9 @@ impl UploadOptions {
     /// Set retention on the created file version. B2 validates that the timestamp is in the future.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: UploadOptions, retention: b2_sdk::files::retention::FileRetention) {
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: UploadOptions, retention: backblaze::files::retention::FileRetention) {
     /// let options = options.with_retention(retention);
     /// # let _ = options;
     /// # }
@@ -759,9 +759,9 @@ impl UploadOptions {
     /// Set the created version's legal hold state.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: UploadOptions, hold: b2_sdk::types::LegalHold) {
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # fn configure(options: UploadOptions, hold: backblaze::types::LegalHold) {
     /// let options = options.with_legal_hold(hold);
     /// # let _ = options;
     /// # }
@@ -773,8 +773,8 @@ impl UploadOptions {
     /// Set the content type stored with the object.
     ///
     /// ```
-    /// # use b2_sdk::files::upload::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::upload::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: UploadOptions, value: impl Into<String>) {
     /// let options = options.with_content_type(value);
     /// # let _ = options;

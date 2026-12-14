@@ -19,13 +19,13 @@ fn production_build_cannot_enable_any_host_override() {
     std::fs::write(
         project.path().join("Cargo.toml"),
         format!(
-            "[package]\nname = \"host-override-compile-check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nb2-sdk = {{ path = \"{sdk}\", default-features = false }}\n"
+            "[package]\nname = \"host-override-compile-check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nbackblaze = {{ path = \"{sdk}\", default-features = false }}\n"
         ),
     )
     .unwrap();
     std::fs::write(
         project.path().join("src/main.rs"),
-        "fn main() { let _ = b2_sdk::ClientOptions::new().with_danger_accept_any_host(); let _ = b2_sdk::transport::host::HostPolicy::Danger; }",
+        "fn main() { let _ = backblaze::ClientOptions::new().with_danger_accept_any_host(); let _ = backblaze::transport::host::HostPolicy::Danger; }",
     )
     .unwrap();
     let output = Command::new("cargo")

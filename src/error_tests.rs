@@ -892,12 +892,12 @@ fn exhausted_authorize_preserves_retry_after_and_redacts_credentials() {
 mod migrated_public_shape_tests {
     //! External-crate error-surface tests (`foundation/errors-retries` R1).
     //!
-    //! These run in a downstream crate (`b2_sdk::…`) so they prove the public shape: a one-pointer-wide
+    //! These run in a downstream crate (`backblaze::…`) so they prove the public shape: a one-pointer-wide
     //! `Error`, `Send + Sync + 'static`, and a `#[non_exhaustive]` `ErrorKind` whose `match` must carry a
     //! wildcard arm. The classification accessors (R2–R4) are exercised in-crate.
 
-    use b2_sdk::transport::host::{self, HostPolicy};
-    use b2_sdk::{Error, ErrorKind};
+    use backblaze::transport::host::{self, HostPolicy};
+    use backblaze::{Error, ErrorKind};
 
     #[test]
     fn r1_error_is_at_most_one_pointer_wide() {

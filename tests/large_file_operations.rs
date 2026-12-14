@@ -1,8 +1,8 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 
-use b2_sdk::transport::Simulator;
-use b2_sdk::types::{BucketId, FileId};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::transport::Simulator;
+use backblaze::types::{BucketId, FileId};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use std::sync::Arc;
 
@@ -49,7 +49,7 @@ async fn cancel_large_file_removes_unfinished_upload() {
 
 #[tokio::test]
 async fn list_unfinished_large_files_follows_pages() {
-    use b2_sdk::files::ListUnfinishedOptions;
+    use backblaze::files::ListUnfinishedOptions;
     use futures_util::TryStreamExt;
     let (client, sim, bucket) = setup().await;
     let first = start(&client, &bucket).await;
@@ -93,8 +93,8 @@ async fn list_parts_reads_an_unfinished_upload() {
 
 #[tokio::test]
 async fn list_parts_follows_pages_and_returns_part_metadata() {
-    use b2_sdk::files::ListPartsOptions;
-    use b2_sdk::transport::HttpTransport;
+    use backblaze::files::ListPartsOptions;
+    use backblaze::transport::HttpTransport;
     use futures_util::TryStreamExt;
     let (client, sim, bucket) = setup().await;
     let id = start(&client, &bucket).await;

@@ -1,8 +1,8 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 
-use b2_sdk::sync::{SyncOptions, sync};
-use b2_sdk::transport::Simulator;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::sync::{SyncOptions, sync};
+use backblaze::transport::Simulator;
+use backblaze::{Client, ClientOptions};
 use std::sync::Arc;
 
 #[tokio::test]
@@ -30,14 +30,14 @@ async fn zero_concurrency_is_rejected_before_local_or_remote_io() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(error.to_string().contains("concurrency"));
     assert_eq!(sim.calls(), calls);
 }
 
 #[tokio::test]
 async fn sync_uploads_new_files_then_skips_identical_without_deleting_cloud_only() {
-    use b2_sdk::UploadOptions;
+    use backblaze::UploadOptions;
     use bytes::Bytes;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-upload");
@@ -106,7 +106,7 @@ async fn sync_uploads_new_files_then_skips_identical_without_deleting_cloud_only
         .files()
         .download_by_id(
             &uploaded.version.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -128,18 +128,18 @@ struct UnverifiedListing {
     sim: Simulator,
     listed_digest: Option<&'static str>,
 }
-impl b2_sdk::transport::HttpTransport for UnverifiedListing {
+impl backblaze::transport::HttpTransport for UnverifiedListing {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let is_listing = request.uri().path().ends_with("b2_list_file_names");
         Box::pin(async move {
             let mut response =
-                b2_sdk::transport::HttpTransport::execute(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute(&self.sim, request).await?;
             if is_listing && response.status().is_success() {
                 let mut page: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 for file in page["files"].as_array_mut().unwrap() {
@@ -163,27 +163,30 @@ impl b2_sdk::transport::HttpTransport for UnverifiedListing {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
     fn execute_stream(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<b2_sdk::transport::ResponseBody>, b2_sdk::transport::TransportError>,
+        Result<
+            http::Response<backblaze::transport::ResponseBody>,
+            backblaze::transport::TransportError,
+        >,
     > {
-        b2_sdk::transport::HttpTransport::execute_stream(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_stream(&self.sim, request)
     }
 }
 
 #[tokio::test]
 async fn sync_reuploads_with_unverified_list_checksum_and_continues_other_files() {
-    use b2_sdk::sync::Comparator;
+    use backblaze::sync::Comparator;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-unverified");
     let client = Client::new(
@@ -205,7 +208,7 @@ async fn sync_reuploads_with_unverified_list_checksum_and_continues_other_files(
             &bucket,
             "prefix/a",
             bytes::Bytes::from_static(b"xyz"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -249,7 +252,7 @@ async fn sync_reuploads_hex_digits_at_end_with_matching_metadata() {
             &bucket,
             "prefix/a",
             bytes::Bytes::from_static(b"xyz"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -260,7 +263,7 @@ async fn sync_reuploads_hex_digits_at_end_with_matching_metadata() {
         &bucket,
         "prefix",
         root.path(),
-        SyncOptions::default().with_compare(b2_sdk::sync::Comparator::Sha1),
+        SyncOptions::default().with_compare(backblaze::sync::Comparator::Sha1),
     )
     .await
     .unwrap();
@@ -270,7 +273,7 @@ async fn sync_reuploads_hex_digits_at_end_with_matching_metadata() {
 
 #[tokio::test]
 async fn sha1_sync_reuploads_when_unverified_digest_matches_but_length_differs() {
-    use b2_sdk::sync::Comparator;
+    use backblaze::sync::Comparator;
     use futures_util::StreamExt;
 
     let sim = Simulator::new();
@@ -294,7 +297,7 @@ async fn sha1_sync_reuploads_when_unverified_digest_matches_but_length_differs()
             &bucket,
             "prefix/a",
             bytes::Bytes::from_static(b"x"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -324,7 +327,7 @@ async fn sha1_sync_reuploads_when_unverified_digest_matches_but_length_differs()
         .files()
         .download_by_id(
             &current.version.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -340,22 +343,22 @@ struct StallSecondUpload {
     sim: Simulator,
     started: Arc<tokio::sync::Notify>,
 }
-impl b2_sdk::transport::HttpTransport for StallSecondUpload {
+impl backblaze::transport::HttpTransport for StallSecondUpload {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let second = request
             .headers()
@@ -366,14 +369,14 @@ impl b2_sdk::transport::HttpTransport for StallSecondUpload {
             self.started.notify_one();
             Box::pin(std::future::pending())
         } else {
-            b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+            backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
         }
     }
 }
 
 #[tokio::test]
 async fn sync_cancellation_returns_partial_result_and_excludes_cancelled_file() {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-cancel");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -408,7 +411,7 @@ async fn sync_cancellation_returns_partial_result_and_excludes_cancelled_file() 
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert_eq!(error.result().uploaded(), &["one"]);
     assert!(error.result().failed().is_empty());
     assert_eq!(error.result().bytes_uploaded(), 3);
@@ -420,18 +423,18 @@ struct PauseParts {
     started: Arc<tokio::sync::Notify>,
     release: Arc<tokio::sync::Semaphore>,
 }
-impl b2_sdk::transport::HttpTransport for PauseParts {
+impl backblaze::transport::HttpTransport for PauseParts {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let auth = request.uri().path().ends_with("b2_authorize_account");
         Box::pin(async move {
             let mut response =
-                b2_sdk::transport::HttpTransport::execute(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute(&self.sim, request).await?;
             if auth && response.status().is_success() {
                 let mut value: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 value["apiInfo"]["storageApi"]["recommendedPartSize"] =
@@ -443,19 +446,19 @@ impl b2_sdk::transport::HttpTransport for PauseParts {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let part = request.uri().path().starts_with("/upload/part/");
         if !part {
-            return b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request);
+            return backblaze::transport::HttpTransport::execute_upload(&self.sim, request);
         }
         self.started.notify_one();
         Box::pin(async move {
             self.release.acquire().await.unwrap().forget();
-            b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request).await
+            backblaze::transport::HttpTransport::execute_upload(&self.sim, request).await
         })
     }
 }
@@ -487,7 +490,7 @@ async fn changed_multipart_source_is_cancelled_without_finishing_or_replacing_de
             &bucket,
             "target",
             bytes::Bytes::from_static(b"original"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -504,7 +507,7 @@ async fn changed_multipart_source_is_cancelled_without_finishing_or_replacing_de
             &bucket2,
             "",
             &directory,
-            SyncOptions::default().with_compare(b2_sdk::sync::Comparator::Sha1),
+            SyncOptions::default().with_compare(backblaze::sync::Comparator::Sha1),
         )
         .await
     });
@@ -521,7 +524,7 @@ async fn changed_multipart_source_is_cancelled_without_finishing_or_replacing_de
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
@@ -561,7 +564,7 @@ async fn dry_run_makes_no_write_calls_and_reports_planned_files() {
         "",
         root.path(),
         SyncOptions::default()
-            .with_compare(b2_sdk::sync::Comparator::Sha1)
+            .with_compare(backblaze::sync::Comparator::Sha1)
             .with_dry_run(true),
     )
     .await
@@ -604,7 +607,7 @@ async fn malformed_remote_mtime_fails_only_that_file() {
             &bucket,
             "a",
             bytes::Bytes::from_static(b"old"),
-            b2_sdk::UploadOptions::default()
+            backblaze::UploadOptions::default()
                 .with_file_info("src_last_modified_millis", "not-a-number"),
         )
         .await
@@ -616,7 +619,7 @@ async fn malformed_remote_mtime_fails_only_that_file() {
     let error = sync(&client, &bucket, "", root.path(), SyncOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert_eq!(error.result().failed()[0].path(), std::path::Path::new("a"));
     assert_eq!(error.result().uploaded(), &["b"]);
@@ -634,7 +637,7 @@ async fn malformed_remote_mtime_fails_only_that_file() {
 
 #[tokio::test]
 async fn listing_error_aborts_before_uploads() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_list_file_names",
         1,
@@ -658,7 +661,7 @@ async fn listing_error_aborts_before_uploads() {
     let error = sync(&client, &bucket, "", root.path(), SyncOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Api);
     assert_eq!(error.error().status(), Some(400));
     assert!(error.result().uploaded().is_empty());
     assert_eq!(sim.calls().get("b2_get_upload_url"), None);
@@ -718,7 +721,7 @@ async fn file_root_is_rejected_before_destination_listing() {
     let error = sync(&client, &bucket, "", root.path(), SyncOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert_eq!(sim.calls(), before);
 }
 
@@ -747,7 +750,7 @@ async fn overlong_remote_name_is_failed_without_uploading() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert!(error.result().uploaded().is_empty());
     assert_eq!(sim.calls().get("b2_upload_file"), None);
@@ -761,22 +764,22 @@ struct CountConcurrentUploads {
     started: tokio::sync::Semaphore,
     release: tokio::sync::Semaphore,
 }
-impl b2_sdk::transport::HttpTransport for CountConcurrentUploads {
+impl backblaze::transport::HttpTransport for CountConcurrentUploads {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         Box::pin(async move {
             use std::sync::atomic::Ordering;
@@ -784,7 +787,8 @@ impl b2_sdk::transport::HttpTransport for CountConcurrentUploads {
             self.peak.fetch_max(now, Ordering::SeqCst);
             self.started.add_permits(1);
             self.release.acquire().await.unwrap().forget();
-            let result = b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request).await;
+            let result =
+                backblaze::transport::HttpTransport::execute_upload(&self.sim, request).await;
             self.active.fetch_sub(1, Ordering::SeqCst);
             result
         })
@@ -857,7 +861,7 @@ async fn sync_upload_concurrency_is_bounded() {
 
 #[tokio::test]
 async fn individual_upload_failure_does_not_stop_other_files() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_upload_file",
         1,
@@ -888,7 +892,7 @@ async fn individual_upload_failure_does_not_stop_other_files() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert_eq!(error.result().failed()[0].path(), std::path::Path::new("a"));
     assert_eq!(error.result().failed()[0].error().status(), Some(400));
@@ -916,8 +920,8 @@ async fn conflicting_options_fail_before_any_local_or_remote_io() {
             .with_concurrency(2)
             .with_concurrency(3),
         SyncOptions::default()
-            .with_compare(b2_sdk::sync::Comparator::Size)
-            .with_compare(b2_sdk::sync::Comparator::Sha1),
+            .with_compare(backblaze::sync::Comparator::Size)
+            .with_compare(backblaze::sync::Comparator::Sha1),
     ] {
         let error = sync(
             &client,
@@ -928,13 +932,13 @@ async fn conflicting_options_fail_before_any_local_or_remote_io() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
         assert_eq!(sim.calls(), before);
     }
 }
 
 async fn assert_multipart_sync_cleanup(drop_future: bool) {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-multipart-cancel");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -972,7 +976,7 @@ async fn assert_multipart_sync_cleanup(drop_future: bool) {
             .unwrap()
             .unwrap()
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
         assert!(error.result().failed().is_empty());
     }
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
@@ -1000,7 +1004,7 @@ async fn sync_drop_cleans_up_started_multipart() {
 
 #[tokio::test]
 async fn comparison_modes_and_remote_newer_overwrite() {
-    use b2_sdk::sync::Comparator;
+    use backblaze::sync::Comparator;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-comparisons");
     let client = Client::new(
@@ -1019,7 +1023,7 @@ async fn comparison_modes_and_remote_newer_overwrite() {
             &bucket,
             "a",
             bytes::Bytes::from_static(b"other"),
-            b2_sdk::UploadOptions::default()
+            backblaze::UploadOptions::default()
                 .with_file_info("src_last_modified_millis", "4102444800000"),
         )
         .await
@@ -1054,7 +1058,7 @@ async fn comparison_modes_and_remote_newer_overwrite() {
             &bucket,
             "a",
             bytes::Bytes::from_static(b"newer"),
-            b2_sdk::UploadOptions::default()
+            backblaze::UploadOptions::default()
                 .with_file_info("src_last_modified_millis", "4102444800000"),
         )
         .await
@@ -1068,7 +1072,7 @@ async fn comparison_modes_and_remote_newer_overwrite() {
         .files()
         .download_by_id(
             &current.version.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -1115,17 +1119,18 @@ async fn sync_uploads_empty_files() {
 
 #[derive(Debug)]
 struct MalformedEntryListing(Simulator);
-impl b2_sdk::transport::HttpTransport for MalformedEntryListing {
+impl backblaze::transport::HttpTransport for MalformedEntryListing {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let listing = request.uri().path().ends_with("b2_list_file_names");
         Box::pin(async move {
-            let mut response = b2_sdk::transport::HttpTransport::execute(&self.0, request).await?;
+            let mut response =
+                backblaze::transport::HttpTransport::execute(&self.0, request).await?;
             if listing && response.status().is_success() {
                 let mut page: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 for file in page["files"].as_array_mut().unwrap() {
@@ -1140,12 +1145,12 @@ impl b2_sdk::transport::HttpTransport for MalformedEntryListing {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.0, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.0, request)
     }
 }
 
@@ -1169,7 +1174,7 @@ async fn malformed_listed_file_is_isolated_without_blocking_other_uploads() {
             &bucket,
             "prefix/a",
             bytes::Bytes::from_static(b"old"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -1185,7 +1190,7 @@ async fn malformed_listed_file_is_isolated_without_blocking_other_uploads() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert_eq!(error.result().failed()[0].path(), std::path::Path::new("a"));
     assert_eq!(error.result().uploaded(), &["b"]);
@@ -1216,38 +1221,38 @@ struct PauseCleanup {
     cleanup_started: Arc<tokio::sync::Notify>,
     cleanup_release: Arc<tokio::sync::Semaphore>,
 }
-impl b2_sdk::transport::HttpTransport for PauseCleanup {
+impl backblaze::transport::HttpTransport for PauseCleanup {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         if request.uri().path().ends_with("b2_cancel_large_file") {
             self.cleanup_started.notify_one();
             Box::pin(async move {
                 self.cleanup_release.acquire().await.unwrap().forget();
-                b2_sdk::transport::HttpTransport::execute(&self.inner.sim, request).await
+                backblaze::transport::HttpTransport::execute(&self.inner.sim, request).await
             })
         } else {
-            b2_sdk::transport::HttpTransport::execute(&self.inner, request)
+            backblaze::transport::HttpTransport::execute(&self.inner, request)
         }
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.inner, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.inner, request)
     }
 }
 
 #[tokio::test]
 async fn cooperative_cancellation_waits_for_multipart_cleanup() {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-await-cancel");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -1298,7 +1303,7 @@ async fn cooperative_cancellation_waits_for_multipart_cleanup() {
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
 }
@@ -1339,7 +1344,7 @@ async fn sync_uploads_new_and_changed_files() {
             &bucket,
             "a",
             bytes::Bytes::from_static(b"same"),
-            b2_sdk::UploadOptions::default().with_file_info("src_last_modified_millis", millis),
+            backblaze::UploadOptions::default().with_file_info("src_last_modified_millis", millis),
         )
         .await
         .unwrap();
@@ -1349,7 +1354,7 @@ async fn sync_uploads_new_and_changed_files() {
             &bucket,
             "b",
             bytes::Bytes::from_static(b"old"),
-            b2_sdk::UploadOptions::default().with_file_info("src_last_modified_millis", "1"),
+            backblaze::UploadOptions::default().with_file_info("src_last_modified_millis", "1"),
         )
         .await
         .unwrap();
@@ -1386,13 +1391,16 @@ async fn large_file_checksum_from_listing_skips_matching_source() {
         &bucket,
         "",
         root.path(),
-        SyncOptions::default().with_compare(b2_sdk::sync::Comparator::Sha1),
+        SyncOptions::default().with_compare(backblaze::sync::Comparator::Sha1),
     )
     .await
     .unwrap();
     assert_eq!(first.uploaded(), &["large"]);
     let info = client.files().info_by_name(&bucket, "large").await.unwrap();
-    assert_eq!(info.version.content_sha1, b2_sdk::types::ContentSha1::None);
+    assert_eq!(
+        info.version.content_sha1,
+        backblaze::types::ContentSha1::None
+    );
     assert_eq!(
         info.version.file_info.get("large_file_sha1").unwrap().len(),
         40
@@ -1403,7 +1411,7 @@ async fn large_file_checksum_from_listing_skips_matching_source() {
         &bucket,
         "",
         root.path(),
-        SyncOptions::default().with_compare(b2_sdk::sync::Comparator::Sha1),
+        SyncOptions::default().with_compare(backblaze::sync::Comparator::Sha1),
     )
     .await
     .unwrap();
@@ -1413,8 +1421,8 @@ async fn large_file_checksum_from_listing_skips_matching_source() {
 
 #[tokio::test]
 async fn cancellation_reports_failed_multipart_cleanup() {
-    use b2_sdk::sync::SyncCancellation;
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::sync::SyncCancellation;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_cancel_large_file",
         1,
@@ -1453,7 +1461,7 @@ async fn cancellation_reports_failed_multipart_cleanup() {
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(
         error.to_string().contains("cleanup"),
         "cleanup failure must be visible: {error}"
@@ -1495,7 +1503,7 @@ async fn modification_times_compare_at_millisecond_resolution() {
             &bucket,
             "file",
             bytes::Bytes::from_static(b"abc"),
-            b2_sdk::UploadOptions::default()
+            backblaze::UploadOptions::default()
                 .with_file_info("src_last_modified_millis", millis.to_string()),
         )
         .await
@@ -1523,7 +1531,7 @@ async fn modification_times_compare_at_millisecond_resolution() {
 
 #[tokio::test]
 async fn cooperative_cancellation_bounds_stalled_cleanup() {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-cleanup-timeout");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -1566,24 +1574,25 @@ async fn cooperative_cancellation_bounds_stalled_cleanup() {
     tokio::time::pause();
     tokio::time::advance(std::time::Duration::from_secs(31)).await;
     let error = job.await.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(error.to_string().contains("cleanup"));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
 }
 
 #[derive(Debug)]
 struct InvalidLargeChecksumListing(Simulator);
-impl b2_sdk::transport::HttpTransport for InvalidLargeChecksumListing {
+impl backblaze::transport::HttpTransport for InvalidLargeChecksumListing {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let listing = request.uri().path().ends_with("b2_list_file_names");
         Box::pin(async move {
-            let mut response = b2_sdk::transport::HttpTransport::execute(&self.0, request).await?;
+            let mut response =
+                backblaze::transport::HttpTransport::execute(&self.0, request).await?;
             if listing && response.status().is_success() {
                 let mut page: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 for file in page["files"].as_array_mut().unwrap() {
@@ -1599,12 +1608,12 @@ impl b2_sdk::transport::HttpTransport for InvalidLargeChecksumListing {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.0, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.0, request)
     }
 }
 
@@ -1628,7 +1637,7 @@ async fn malformed_large_checksum_is_isolated_instead_of_overwriting() {
             &bucket,
             "prefix/a",
             bytes::Bytes::from_static(b"old"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -1640,11 +1649,11 @@ async fn malformed_large_checksum_is_isolated_instead_of_overwriting() {
         &bucket,
         "prefix",
         root.path(),
-        SyncOptions::default().with_compare(b2_sdk::sync::Comparator::Sha1),
+        SyncOptions::default().with_compare(backblaze::sync::Comparator::Sha1),
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     assert_eq!(error.result().failed()[0].path(), std::path::Path::new("a"));
     assert_eq!(error.result().uploaded(), &["b"]);
@@ -1672,7 +1681,7 @@ async fn malformed_large_checksum_is_isolated_instead_of_overwriting() {
 
 #[tokio::test]
 async fn multipart_upload_failure_reports_failed_cleanup_and_preserves_original_error() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![
         ScriptedFailure::new("b2_upload_part", 1, 400, "bad_request", "part refused"),
         ScriptedFailure::new(
@@ -1704,7 +1713,7 @@ async fn multipart_upload_failure_reports_failed_cleanup_and_preserves_original_
             &bucket,
             "large",
             bytes::Bytes::from_static(b"old"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -1713,10 +1722,10 @@ async fn multipart_upload_failure_reports_failed_cleanup_and_preserves_original_
     let error = sync(&client, &bucket, "", root.path(), SyncOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(error.kind(), backblaze::ErrorKind::PartialFailure);
     assert_eq!(error.result().failed().len(), 1);
     let failure = error.result().failed()[0].error();
-    assert_eq!(failure.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(failure.kind(), backblaze::ErrorKind::Api);
     assert_eq!(failure.status(), Some(400));
     assert!(
         failure.to_string().contains("cleanup"),
@@ -1742,18 +1751,18 @@ struct HoldStartResponse {
     started: Arc<tokio::sync::Notify>,
     release: Arc<tokio::sync::Semaphore>,
 }
-impl b2_sdk::transport::HttpTransport for HoldStartResponse {
+impl backblaze::transport::HttpTransport for HoldStartResponse {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let path = request.uri().path().to_owned();
         Box::pin(async move {
             let mut response =
-                b2_sdk::transport::HttpTransport::execute(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute(&self.sim, request).await?;
             if path.ends_with("b2_authorize_account") && response.status().is_success() {
                 let mut value: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 value["apiInfo"]["storageApi"]["recommendedPartSize"] =
@@ -1769,20 +1778,20 @@ impl b2_sdk::transport::HttpTransport for HoldStartResponse {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
 }
 
 async fn cancel_during_multipart_start(
     sim: &Simulator,
-    bucket: &b2_sdk::types::BucketId,
-) -> b2_sdk::sync::SyncError {
-    use b2_sdk::sync::SyncCancellation;
+    bucket: &backblaze::types::BucketId,
+) -> backblaze::sync::SyncError {
+    use backblaze::sync::SyncCancellation;
     let started = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Semaphore::new(0));
     let client = Client::new(
@@ -1822,7 +1831,7 @@ async fn cancel_during_multipart_start(
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert_eq!(sim.calls().get("b2_start_large_file"), Some(&1));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
     assert_eq!(sim.calls().get("b2_upload_part"), None);
@@ -1840,7 +1849,7 @@ async fn cancellation_waits_for_started_file_id_then_cancels_it() {
 
 #[tokio::test]
 async fn cancellation_preserves_unfinished_file_id_when_multipart_cleanup_fails() {
-    use b2_sdk::transport::{HttpTransport, ScriptedFailure};
+    use backblaze::transport::{HttpTransport, ScriptedFailure};
 
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_cancel_large_file",
@@ -1878,7 +1887,7 @@ async fn cancellation_preserves_unfinished_file_id_when_multipart_cleanup_fails(
         );
     };
     assert_eq!(failure.path(), std::path::Path::new("large"));
-    assert_eq!(failure.error().kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(failure.error().kind(), backblaze::ErrorKind::Cancelled);
     assert_eq!(
         failure.error().orphaned_file_id().map(|id| id.as_str()),
         Some(unfinished_id)
@@ -1887,7 +1896,7 @@ async fn cancellation_preserves_unfinished_file_id_when_multipart_cleanup_fails(
 
 #[tokio::test]
 async fn cancellation_reports_unknown_start_outcome_when_response_stalls() {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-cancel-start-timeout");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -1918,7 +1927,7 @@ async fn cancellation_reports_unknown_start_outcome_when_response_stalls() {
     tokio::time::pause();
     tokio::time::advance(std::time::Duration::from_secs(31)).await;
     let error = job.await.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(
         error.to_string().contains("cleanup"),
         "unknown start outcome must be visible: {error}"
@@ -1975,26 +1984,26 @@ struct HoldUploadResponse {
     sim: Simulator,
     uploaded: Arc<tokio::sync::Notify>,
 }
-impl b2_sdk::transport::HttpTransport for HoldUploadResponse {
+impl backblaze::transport::HttpTransport for HoldUploadResponse {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         Box::pin(async move {
             let response =
-                b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute_upload(&self.sim, request).await?;
             self.uploaded.notify_one();
             std::future::pending::<()>().await;
             Ok(response)
@@ -2004,7 +2013,7 @@ impl b2_sdk::transport::HttpTransport for HoldUploadResponse {
 
 #[tokio::test]
 async fn cancellation_reports_unknown_single_upload_outcome() {
-    use b2_sdk::sync::SyncCancellation;
+    use backblaze::sync::SyncCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("sync-cancel-single-outcome");
     let uploaded = Arc::new(tokio::sync::Notify::new());
@@ -2039,7 +2048,7 @@ async fn cancellation_reports_unknown_single_upload_outcome() {
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(
         error.to_string().contains("unknown"),
         "remote outcome must be disclosed: {error}"
@@ -2081,8 +2090,8 @@ async fn invalid_sync_sources_are_reported_without_uploads() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
-    assert_eq!(error.error().kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
+    assert_eq!(error.error().kind(), backblaze::ErrorKind::StreamIo);
     assert!(std::error::Error::source(&error).is_some());
     assert!(error.into_result().uploaded().is_empty());
     assert_eq!(simulator.calls().get("b2_list_file_names"), None);
@@ -2102,12 +2111,12 @@ async fn invalid_sync_sources_are_reported_without_uploads() {
     )
     .await
     .unwrap_err();
-    assert_eq!(invalid_name.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(invalid_name.kind(), backblaze::ErrorKind::PartialFailure);
     let invalid_name = invalid_name.into_result();
     assert_eq!(invalid_name.failed().len(), 1);
     assert_eq!(
         invalid_name.failed()[0].error().kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert!(
         invalid_name.failed()[0]
@@ -2124,7 +2133,7 @@ async fn invalid_sync_sources_are_reported_without_uploads() {
     )
     .await
     .unwrap_err();
-    assert_eq!(invalid_time.kind(), b2_sdk::ErrorKind::PartialFailure);
+    assert_eq!(invalid_time.kind(), backblaze::ErrorKind::PartialFailure);
     let invalid_time = invalid_time.into_result();
     assert_eq!(invalid_time.failed().len(), 1);
     assert_eq!(
@@ -2154,7 +2163,7 @@ async fn pre_cancelled_sync_has_no_filesystem_or_service_side_effects() {
     )
     .await
     .unwrap();
-    let cancellation = b2_sdk::sync::SyncCancellation::new();
+    let cancellation = backblaze::sync::SyncCancellation::new();
     cancellation.cancel();
     let missing = tempfile::tempdir().unwrap().path().join("missing");
     let error = sync(
@@ -2166,7 +2175,7 @@ async fn pre_cancelled_sync_has_no_filesystem_or_service_side_effects() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(error.result().failed().is_empty());
     assert!(error.result().uploaded().is_empty());
     assert_eq!(sim.calls().get("b2_list_file_names"), None);
@@ -2177,23 +2186,23 @@ async fn pre_cancelled_sync_has_no_filesystem_or_service_side_effects() {
 async fn sync_reports_panicking_upload_task_with_completed_results() {
     #[derive(Debug)]
     struct PanicUpload(Simulator);
-    impl b2_sdk::transport::HttpTransport for PanicUpload {
+    impl backblaze::transport::HttpTransport for PanicUpload {
         fn execute(
             &self,
             req: http::Request<bytes::Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
         > {
             self.0.execute(req)
         }
 
         fn execute_upload(
             &self,
-            req: http::Request<b2_sdk::transport::RequestBody>,
-        ) -> b2_sdk::transport::BoxFuture<
+            req: http::Request<backblaze::transport::RequestBody>,
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
         > {
             if req.headers()["x-bz-file-name"] == "prefix/b" {
                 return Box::pin(async { panic!("synthetic upload task panic") });
@@ -2225,7 +2234,7 @@ async fn sync_reports_panicking_upload_task_with_completed_results() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert!(error.to_string().contains("sync upload task failed"));
     assert_eq!(error.result().uploaded(), &["a"]);
     assert_eq!(error.result().bytes_uploaded(), 8);
@@ -2239,13 +2248,13 @@ async fn cancellation_during_destination_listing_returns_without_uploading() {
         sim: Simulator,
         entered: tokio::sync::Notify,
     }
-    impl b2_sdk::transport::HttpTransport for PendingListing {
+    impl backblaze::transport::HttpTransport for PendingListing {
         fn execute(
             &self,
             request: http::Request<bytes::Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
         > {
             if request.uri().path().ends_with("b2_list_file_names") {
                 return Box::pin(async {
@@ -2274,7 +2283,7 @@ async fn cancellation_during_destination_listing_returns_without_uploading() {
     .unwrap();
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("would-upload"), b"content").unwrap();
-    let token = b2_sdk::sync::SyncCancellation::new();
+    let token = backblaze::sync::SyncCancellation::new();
     let options = SyncOptions::default().with_cancellation(token.clone());
     let result = sync(&client, &bucket, "", dir.path(), options);
     tokio::pin!(result);
@@ -2287,7 +2296,7 @@ async fn cancellation_during_destination_listing_returns_without_uploading() {
         .await
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Cancelled);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Cancelled);
     assert!(error.result().uploaded().is_empty());
     assert_eq!(sim.calls().get("b2_upload_file"), None);
 }

@@ -79,7 +79,7 @@ pub struct BucketCreate {
 }
 
 /// ```compile_fail
-/// use b2_sdk::buckets::BucketUpdate;
+/// use backblaze::buckets::BucketUpdate;
 /// let _ = BucketUpdate { ..Default::default() };
 /// ```
 /// Parameters for [`BucketsClient::update`]. `None` keeps the stored value; `Some(empty)` clears
@@ -87,7 +87,7 @@ pub struct BucketCreate {
 /// Create with `BucketUpdate::default()`, then assign the desired public fields.
 ///
 /// ```
-/// use b2_sdk::buckets::BucketUpdate;
+/// use backblaze::buckets::BucketUpdate;
 /// let mut update = BucketUpdate::default();
 /// update.if_revision_is = Some(1);
 /// assert_eq!(update.if_revision_is, Some(1));

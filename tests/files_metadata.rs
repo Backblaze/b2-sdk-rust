@@ -1,8 +1,8 @@
 #![cfg(feature = "unstable-data-plane")]
 //! File metadata contracts exercised through the public client and scripted transport.
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::FileId;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::FileId;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::{Arc, Mutex};
@@ -74,7 +74,7 @@ async fn info_by_id_parses_v4_fixture() {
 
 #[tokio::test]
 async fn info_by_name_exact_match_and_not_found() {
-    use b2_sdk::types::BucketId;
+    use backblaze::types::BucketId;
     use std::collections::VecDeque;
     #[derive(Debug)]
     struct Pages {
@@ -167,11 +167,11 @@ fn sse_c_key_canary_and_authorization_envelopes() {
     value["serverSideEncryption"] = serde_json::json!({"mode":"SSE-C","algorithm":"AES256","customerKeyMd5":"md5-value","customerKey":"secret-canary"});
     value["fileRetention"] = serde_json::json!({"isClientAuthorizedToRead":false,"value":null});
     value["legalHold"] = serde_json::json!({"isClientAuthorizedToRead":true,"value":"on"});
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(value).unwrap();
+    let info: backblaze::files::FileInfo = serde_json::from_value(value).unwrap();
     let enc = info.server_side_encryption.as_ref().unwrap();
     assert_eq!(
         enc.encryption,
-        b2_sdk::types::Encryption::SseC(b2_sdk::types::EncryptionAlgorithm::Aes256)
+        backblaze::types::Encryption::SseC(backblaze::types::EncryptionAlgorithm::Aes256)
     );
     assert!(
         !info
@@ -194,14 +194,17 @@ fn large_file_sha1_distinct_from_content_sha1_and_unknown_state() {
         serde_json::from_str(include_str!("fixtures/v4/list_file_names.json")).unwrap();
     let mut value = fixture["files"][1].clone();
     value["action"] = "future-action".into();
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(value).unwrap();
-    assert_eq!(info.version.content_sha1, b2_sdk::types::ContentSha1::None);
+    let info: backblaze::files::FileInfo = serde_json::from_value(value).unwrap();
+    assert_eq!(
+        info.version.content_sha1,
+        backblaze::types::ContentSha1::None
+    );
     assert_eq!(
         info.large_file_sha1(),
         Some("a9993e364706816aba3e25717850c26c9cd0d89d")
     );
     assert!(
-        matches!(info.version.action,b2_sdk::types::FileAction::Unknown(ref name) if name=="future-action")
+        matches!(info.version.action,backblaze::types::FileAction::Unknown(ref name) if name=="future-action")
     );
 }
 
@@ -213,9 +216,12 @@ fn hide_marker_info_accepts_null_content_sha1() {
     value["contentSha1"] = serde_json::Value::Null;
     value["contentLength"] = 0.into();
     value["contentType"] = "application/x-bz-hide-marker".into();
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(value).unwrap();
-    assert_eq!(info.version.content_sha1, b2_sdk::types::ContentSha1::None);
-    assert_eq!(info.version.action, b2_sdk::types::FileAction::Hide);
+    let info: backblaze::files::FileInfo = serde_json::from_value(value).unwrap();
+    assert_eq!(
+        info.version.content_sha1,
+        backblaze::types::ContentSha1::None
+    );
+    assert_eq!(info.version.action, backblaze::types::FileAction::Hide);
 }
 
 #[test]
@@ -223,7 +229,7 @@ fn uploaded_file_with_null_checksum_is_rejected() {
     let mut value: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     value["contentSha1"] = serde_json::Value::Null;
-    assert!(serde_json::from_value::<b2_sdk::files::FileInfo>(value).is_err());
+    assert!(serde_json::from_value::<backblaze::files::FileInfo>(value).is_err());
 }
 
 #[tokio::test]
@@ -287,7 +293,7 @@ async fn info_refreshes_once_on_expired_token() {
 
 #[tokio::test]
 async fn metadata_futures_are_send() {
-    use b2_sdk::types::BucketId;
+    use backblaze::types::BucketId;
     let mock = Arc::new(Mock::default());
     let client = Client::new(
         "key-id",
@@ -362,7 +368,7 @@ async fn info_server_error_is_classified_without_customer_key_headers() {
         .info_by_id(&FileId::new("id").unwrap())
         .await
         .unwrap_err();
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(err.kind(), backblaze::ErrorKind::Api);
     assert_eq!(err.status(), Some(403));
     assert_eq!(err.b2_code(), Some("access_denied"));
     assert_eq!(*mock.0.lock().unwrap(), 1);
@@ -373,13 +379,13 @@ fn malformed_encryption_metadata_error_does_not_echo_customer_key() {
     let mut value: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     value["serverSideEncryption"] = serde_json::json!({"mode":42,"customerKey":"secret-canary"});
-    let error = serde_json::from_value::<b2_sdk::files::FileInfo>(value).unwrap_err();
+    let error = serde_json::from_value::<backblaze::files::FileInfo>(value).unwrap_err();
     assert!(!format!("{error:?} {error}").contains("secret-canary"));
 }
 
 #[tokio::test]
 async fn metadata_rejects_malformed_success_and_propagates_api_failure() {
-    use b2_sdk::types::BucketId;
+    use backblaze::types::BucketId;
 
     #[derive(Debug)]
     struct InvalidInfo;
@@ -424,10 +430,10 @@ async fn metadata_rejects_malformed_success_and_propagates_api_failure() {
         .info_by_id(&FileId::new("file-id").unwrap())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     let bucket = BucketId::new("bucket").unwrap();
     let error = files.info_by_name(&bucket, "invalid").await.unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     let error = files.info_by_name(&bucket, "denied").await.unwrap_err();
     assert_eq!(
         (error.status(), error.b2_code()),

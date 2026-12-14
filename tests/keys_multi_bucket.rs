@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Multi-bucket key scope contracts over a scripted transport.
-use b2_sdk::keys::CreateKeyOptions;
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::{BucketId, Capability};
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::keys::CreateKeyOptions;
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::{BucketId, Capability};
+use backblaze::{Client, ClientOptions, ErrorKind};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::{Arc, Mutex};
@@ -121,7 +121,7 @@ fn scope_parses_both_wire_shapes() {
         body.as_object_mut()
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
-        let key: b2_sdk::keys::Key = serde_json::from_value(body).unwrap();
+        let key: backblaze::keys::Key = serde_json::from_value(body).unwrap();
         assert_eq!(key.bucket_ids, expected);
         assert_eq!(key.bucket_id, expected_single);
     }

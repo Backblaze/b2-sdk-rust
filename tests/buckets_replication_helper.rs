@@ -2,9 +2,9 @@
 //! Replication setup contracts through the public API and simulator.
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::buckets::replication_helper::{ReplicationOptions, setup_replication};
-use b2_sdk::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::buckets::replication_helper::{ReplicationOptions, setup_replication};
+use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::Value;
@@ -200,7 +200,7 @@ async fn bucket_replication_helper_r1_reads_precede_updates() {
     assert!(!calls.iter().any(|(p, _)| p.contains("_key")));
 }
 
-use b2_sdk::buckets::BucketUpdate;
+use backblaze::buckets::BucketUpdate;
 use serde_json::json;
 #[tokio::test]
 async fn bucket_replication_helper_r2_preserves_rules_and_idempotent() {
@@ -328,7 +328,7 @@ async fn bucket_replication_helper_r3_preserves_mappings_and_conflicts() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(
         !capture
             .calls
@@ -349,7 +349,7 @@ async fn bucket_replication_helper_r3_preserves_mappings_and_conflicts() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(
         !capture
             .calls
@@ -384,13 +384,13 @@ async fn bucket_replication_helper_r6_local_validation_table() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert!(capture.calls.lock().unwrap().is_empty());
 }
 #[tokio::test]
 async fn bucket_replication_helper_r8_status_disabled_hidden_unauthorized() {
-    use b2_sdk::buckets::replication_helper::replication_status;
+    use backblaze::buckets::replication_helper::replication_status;
     let (client, capture) = setup().await;
     let bucket = capture.simulator.seed("helper-status");
     assert!(
@@ -434,10 +434,10 @@ async fn bucket_replication_helper_r5_source_failure_partial_state_and_retry() {
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ReplicationPartial);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationPartial);
     let cause = std::error::Error::source(&error)
         .expect("source update error preserved")
-        .downcast_ref::<b2_sdk::Error>()
+        .downcast_ref::<backblaze::Error>()
         .unwrap();
     assert_eq!(
         (cause.status(), cause.b2_code(), cause.request_id()),
@@ -509,13 +509,13 @@ async fn replication_helper_concurrent_changes_are_not_overwritten() {
         .await
         .unwrap_err();
         if at_source {
-            assert_eq!(error.kind(), b2_sdk::ErrorKind::ReplicationPartial);
+            assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationPartial);
         } else {
             assert!(error.is_conflict());
         }
         let buckets = client
             .buckets()
-            .list(&b2_sdk::buckets::BucketFilter {
+            .list(&backblaze::buckets::BucketFilter {
                 bucket_id: Some(target.clone()),
                 ..Default::default()
             })
@@ -530,7 +530,7 @@ async fn replication_helper_concurrent_changes_are_not_overwritten() {
 
 #[tokio::test]
 async fn replication_helper_hidden_or_failed_read_never_updates() {
-    use b2_sdk::buckets::replication_helper::replication_status;
+    use backblaze::buckets::replication_helper::replication_status;
     for hidden in [true, false] {
         let (client, capture) = setup().await;
         let source = capture.simulator.seed("helper-hidden-source");
@@ -545,7 +545,7 @@ async fn replication_helper_hidden_or_failed_read_never_updates() {
                 .await
                 .unwrap_err()
                 .kind(),
-            b2_sdk::ErrorKind::ReplicationUnreadable
+            backblaze::ErrorKind::ReplicationUnreadable
         );
         let error = setup_replication(
             &client.buckets(),
@@ -558,7 +558,7 @@ async fn replication_helper_hidden_or_failed_read_never_updates() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::ReplicationUnreadable);
+        assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationUnreadable);
         assert!(
             !capture
                 .calls
@@ -720,7 +720,7 @@ async fn replication_helper_conflicting_named_rule_and_third_rule_send_no_update
         )
         .await
         .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
         assert!(
             !capture
                 .calls
@@ -758,7 +758,7 @@ async fn replication_helper_conflicting_named_rule_and_third_rule_send_no_update
         .await
         .unwrap_err()
         .kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert!(
         !capture
@@ -823,16 +823,20 @@ async fn replica_setup_rejects_missing_bucket_and_empty_rule_name_without_writes
     let (client, capture) = setup().await;
     let source = capture.simulator.seed("replica-source");
     let destination = capture.simulator.seed("replica-destination");
-    let missing = b2_sdk::types::BucketId::new("missing").unwrap();
+    let missing = backblaze::types::BucketId::new("missing").unwrap();
     let mut empty_name = ReplicationOptions::default();
     empty_name.name = Some(String::new());
     for (target, options, kind) in [
         (
             &missing,
             ReplicationOptions::default(),
-            b2_sdk::ErrorKind::ReplicationUnreadable,
+            backblaze::ErrorKind::ReplicationUnreadable,
         ),
-        (&destination, empty_name, b2_sdk::ErrorKind::InvalidConfig),
+        (
+            &destination,
+            empty_name,
+            backblaze::ErrorKind::InvalidConfig,
+        ),
     ] {
         let error = setup_replication(
             &client.buckets(),
@@ -880,7 +884,7 @@ async fn non_object_replication_sides_return_serialization_errors() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(
             !capture
                 .calls

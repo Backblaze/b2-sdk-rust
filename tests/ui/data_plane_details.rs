@@ -1,7 +1,7 @@
-use b2_sdk::retry::{CallClass, RetryPolicy, run_finish, run_upload};
-use b2_sdk::types::file::{FileVersion, ListFileNamesResponse};
-use b2_sdk::types::upload::UploadUrlResponse;
-use b2_sdk::{Error, ErrorKind};
+use backblaze::retry::{CallClass, RetryPolicy, run_finish, run_upload};
+use backblaze::types::file::{FileVersion, ListFileNamesResponse};
+use backblaze::types::upload::UploadUrlResponse;
+use backblaze::{Error, ErrorKind};
 
 fn check(error: &Error) {
     let _ = CallClass::Upload;

@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Download contracts through the public client and scripted transport.
-use b2_sdk::files::download::DownloadOptions;
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::BucketName;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::download::DownloadOptions;
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::BucketName;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http::{Request, Response};
@@ -60,12 +60,12 @@ impl HttpTransport for Mock {
     fn execute_stream(
         &self,
         request: Request<Bytes>,
-    ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>> {
+    ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>> {
         let future = self.execute(request);
         let empty_chunk_first = self.empty_chunk_first;
         Box::pin(async move {
             let (parts, body) = future.await?.into_parts();
-            let stream: b2_sdk::transport::ResponseBody = Box::pin(futures_util::stream::iter(
+            let stream: backblaze::transport::ResponseBody = Box::pin(futures_util::stream::iter(
                 empty_chunk_first
                     .then(|| Ok(Bytes::new()))
                     .into_iter()
@@ -153,12 +153,12 @@ async fn range_header_forms_and_invalid_offsets() {
         fn execute_stream(
             &self,
             request: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let future = self.execute(request);
             Box::pin(async move {
                 let (parts, body) = future.await?.into_parts();
-                let stream: b2_sdk::transport::ResponseBody =
+                let stream: backblaze::transport::ResponseBody =
                     Box::pin(futures_util::stream::once(async move { Ok(body) }));
                 Ok(Response::from_parts(parts, stream))
             })
@@ -215,7 +215,7 @@ async fn range_header_forms_and_invalid_offsets() {
         Err(error) => error,
         Ok(_) => panic!("negative offset accepted for zero length"),
     };
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert_eq!(
         mock.calls.lock().unwrap().as_slice(),
         &[
@@ -229,7 +229,7 @@ async fn range_header_forms_and_invalid_offsets() {
 
 #[tokio::test]
 async fn range_validation_rejects_bad_replies() {
-    use b2_sdk::files::download::InvalidRangeResponse;
+    use backblaze::files::download::InvalidRangeResponse;
     use std::error::Error as _;
     #[derive(Debug)]
     struct Reply {
@@ -263,12 +263,12 @@ async fn range_validation_rejects_bad_replies() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let future = self.execute(req);
             Box::pin(async move {
                 let (parts, body) = future.await?.into_parts();
-                let stream: b2_sdk::transport::ResponseBody =
+                let stream: backblaze::transport::ResponseBody =
                     Box::pin(futures_util::stream::once(async move { Ok(body) }));
                 Ok(Response::from_parts(parts, stream))
             })
@@ -319,7 +319,7 @@ async fn range_validation_rejects_bad_replies() {
             Ok(_) => panic!("accepted bad reply {status} {content_range:?} {content_length:?}"),
             Err(e) => e,
         };
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+        assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
         assert_eq!(*mock.calls.lock().unwrap(), 1);
         if content_range == Some("bytes 2-4/1") {
             assert!(error.to_string().contains("invalid Content-Range bounds"));
@@ -336,7 +336,7 @@ async fn range_validation_rejects_bad_replies() {
 
 #[tokio::test]
 async fn checksum_verification_full_partial_and_large() {
-    use b2_sdk::files::download::Verification;
+    use backblaze::files::download::Verification;
     #[derive(Debug)]
     struct DigestReply {
         range: bool,
@@ -370,12 +370,12 @@ async fn checksum_verification_full_partial_and_large() {
         fn execute_stream(
             &self,
             request: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let future = self.execute(request);
             Box::pin(async move {
                 let (parts, body) = future.await?.into_parts();
-                let stream: b2_sdk::transport::ResponseBody =
+                let stream: backblaze::transport::ResponseBody =
                     Box::pin(futures_util::stream::iter([
                         Ok(body.slice(..1)),
                         Ok(body.slice(1..)),
@@ -483,7 +483,7 @@ async fn checksum_verification_full_partial_and_large() {
         if mismatch {
             assert_eq!(
                 final_chunk.unwrap_err().kind(),
-                b2_sdk::ErrorKind::ChecksumMismatch
+                backblaze::ErrorKind::ChecksumMismatch
             );
             assert_eq!(reader.verification(), Verification::Failed);
         } else {
@@ -503,7 +503,7 @@ async fn checksum_verification_full_partial_and_large() {
 
 #[tokio::test]
 async fn partial_range_not_verified() {
-    use b2_sdk::files::download::Verification;
+    use backblaze::files::download::Verification;
     #[derive(Debug)]
     struct Partial;
     impl HttpTransport for Partial {
@@ -540,12 +540,12 @@ async fn partial_range_not_verified() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let future = self.execute(req);
             Box::pin(async move {
                 let (parts, body) = future.await?.into_parts();
-                let stream: b2_sdk::transport::ResponseBody =
+                let stream: backblaze::transport::ResponseBody =
                     Box::pin(futures_util::stream::once(async move { Ok(body) }));
                 Ok(Response::from_parts(parts, stream))
             })
@@ -592,7 +592,7 @@ async fn partial_range_not_verified() {
 
 #[tokio::test]
 async fn range_past_end_yields_empty_stream() {
-    use b2_sdk::files::download::Verification;
+    use backblaze::files::download::Verification;
     #[derive(Debug)]
     struct PastEnd;
     impl HttpTransport for PastEnd {
@@ -612,12 +612,12 @@ async fn range_past_end_yields_empty_stream() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let future = self.execute(req);
             Box::pin(async move {
                 let (parts, body) = future.await?.into_parts();
-                let stream: b2_sdk::transport::ResponseBody =
+                let stream: backblaze::transport::ResponseBody =
                     Box::pin(futures_util::stream::once(async move { Ok(body) }));
                 Ok(Response::from_parts(parts, stream))
             })
@@ -663,7 +663,7 @@ async fn midstream_failure_resumes_at_offset_by_id() {
         fn execute_stream(
             &self,
             request: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let path = request.uri().path_and_query().unwrap().as_str().to_owned();
             let range = request
@@ -675,7 +675,7 @@ async fn midstream_failure_resumes_at_offset_by_id() {
             calls.push((path, range));
             let first = calls.len() == 1;
             drop(calls);
-            let stream: b2_sdk::transport::ResponseBody = if first {
+            let stream: backblaze::transport::ResponseBody = if first {
                 Box::pin(futures_util::stream::iter(vec![
                     Ok(Bytes::from_static(b"ab")),
                     Err(TransportError::new("connection dropped")),
@@ -740,7 +740,7 @@ async fn midstream_failure_resumes_at_offset_by_id() {
     assert!(reader.next().await.is_none());
     assert_eq!(
         reader.verification(),
-        b2_sdk::files::download::Verification::Verified
+        backblaze::files::download::Verification::Verified
     );
     assert_eq!(
         mock.calls.lock().unwrap().as_slice(),
@@ -756,7 +756,7 @@ async fn midstream_failure_resumes_at_offset_by_id() {
 
 #[tokio::test]
 async fn async_read_delivers_all_bytes_and_verifies() {
-    use b2_sdk::files::download::Verification;
+    use backblaze::files::download::Verification;
     use tokio::io::AsyncReadExt;
     let mock = Arc::new(Mock {
         empty_chunk_first: true,
@@ -812,7 +812,7 @@ async fn download_progress_preserves_known_total_when_length_exceeds_i64() {
     assert_eq!(chunks[0].as_ref().unwrap().as_ref(), b"abc");
     assert_eq!(
         chunks[1].as_ref().unwrap_err().kind(),
-        b2_sdk::ErrorKind::StreamIo
+        backblaze::ErrorKind::StreamIo
     );
     assert_eq!(totals.lock().unwrap().last(), Some(&(3, Some(length))));
 }
@@ -835,13 +835,14 @@ async fn resume_without_file_id_surfaces_error_once() {
         fn execute_stream(
             &self,
             _req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             *self.0.lock().unwrap() += 1;
-            let body: b2_sdk::transport::ResponseBody = Box::pin(futures_util::stream::iter(vec![
-                Ok(Bytes::from_static(b"ab")),
-                Err(TransportError::new("dropped")),
-            ]));
+            let body: backblaze::transport::ResponseBody =
+                Box::pin(futures_util::stream::iter(vec![
+                    Ok(Bytes::from_static(b"ab")),
+                    Err(TransportError::new("dropped")),
+                ]));
             Box::pin(async move {
                 Ok(Response::builder()
                     .status(200)
@@ -874,12 +875,12 @@ async fn resume_without_file_id_surfaces_error_once() {
     );
     assert_eq!(
         reader.next().await.unwrap().unwrap_err().kind(),
-        b2_sdk::ErrorKind::Transport
+        backblaze::ErrorKind::Transport
     );
     assert!(reader.next().await.is_none());
     assert_eq!(
         reader.verification(),
-        b2_sdk::files::download::Verification::Unavailable
+        backblaze::files::download::Verification::Unavailable
     );
     assert_eq!(*mock.0.lock().unwrap(), 1);
 }
@@ -919,9 +920,9 @@ async fn download_drop_cancels_response_body() {
         fn execute_stream(
             &self,
             _req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
-            let stream: b2_sdk::transport::ResponseBody = Box::pin(Pending(self.0.clone()));
+            let stream: backblaze::transport::ResponseBody = Box::pin(Pending(self.0.clone()));
             Box::pin(async move {
                 Ok(Response::builder()
                     .header("content-length", "1")
@@ -977,7 +978,7 @@ async fn download_refreshes_once_and_classifies_404() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             assert!(req.headers().get("authorization").unwrap().is_sensitive());
             let n = self.calls.fetch_add(1, Ordering::SeqCst);
@@ -994,7 +995,7 @@ async fn download_refreshes_once_and_classifies_404() {
                     Bytes::from_static(br#"{"status":404,"code":"not_found","message":"missing"}"#),
                 ),
             };
-            let body: b2_sdk::transport::ResponseBody =
+            let body: backblaze::transport::ResponseBody =
                 Box::pin(futures_util::stream::once(async move { Ok(bytes) }));
             let mut response = Response::builder().status(status);
             if status == 200 {
@@ -1050,9 +1051,10 @@ async fn missing_content_length_rejected_before_body() {
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
-            let body: b2_sdk::transport::ResponseBody = Box::pin(futures_util::stream::pending());
+            let body: backblaze::transport::ResponseBody =
+                Box::pin(futures_util::stream::pending());
             Box::pin(async move { Ok(Response::new(body)) })
         }
     }
@@ -1075,7 +1077,7 @@ async fn missing_content_length_rejected_before_body() {
         Ok(_) => panic!("missing length accepted"),
         Err(e) => e,
     };
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(err.kind(), backblaze::ErrorKind::StreamIo);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1101,10 +1103,10 @@ async fn initial_transient_download_retries_without_reauthorizing() {
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let n = self.attempts.fetch_add(1, Ordering::SeqCst);
-            let body: b2_sdk::transport::ResponseBody =
+            let body: backblaze::transport::ResponseBody =
                 Box::pin(futures_util::stream::once(async move {
                     Ok(Bytes::from_static(b"abc"))
                 }));
@@ -1172,7 +1174,7 @@ async fn retry_budget_is_shared_across_initial_and_resume_requests() {
         fn execute_stream(
             &self,
             request: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let path = request.uri().path_and_query().unwrap().as_str().to_owned();
             let n = {
@@ -1180,7 +1182,7 @@ async fn retry_budget_is_shared_across_initial_and_resume_requests() {
                 calls.push(path);
                 calls.len()
             };
-            let body: b2_sdk::transport::ResponseBody = if n == 3 {
+            let body: backblaze::transport::ResponseBody = if n == 3 {
                 Box::pin(futures_util::stream::iter(vec![Err(TransportError::new(
                     "connection dropped",
                 ))]))
@@ -1255,9 +1257,9 @@ async fn download_metadata_decodes_info_headers() {
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
-            let body: b2_sdk::transport::ResponseBody =
+            let body: backblaze::transport::ResponseBody =
                 Box::pin(futures_util::stream::once(async {
                     Ok(Bytes::from_static(b"abc"))
                 }));
@@ -1326,7 +1328,7 @@ async fn range_overflow_is_invalid_before_any_request() {
         Ok(_) => panic!("overflowing range accepted"),
         Err(e) => e,
     };
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(mock.requests.lock().unwrap().is_empty());
 }
 
@@ -1348,9 +1350,9 @@ async fn download_rejects_non_200_206_success_status() {
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
-            let body: b2_sdk::transport::ResponseBody =
+            let body: backblaze::transport::ResponseBody =
                 Box::pin(futures_util::stream::once(async {
                     Ok(Bytes::from_static(b"abc"))
                 }));
@@ -1382,7 +1384,7 @@ async fn download_rejects_non_200_206_success_status() {
         Ok(_) => panic!("unexpected success status accepted"),
         Err(e) => e,
     };
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Api);
     assert_eq!(error.status(), Some(201));
 }
 
@@ -1404,12 +1406,12 @@ async fn resume_rejects_changed_total_before_yielding_bytes() {
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let mut calls = self.0.lock().unwrap();
             *calls += 1;
             let first = *calls == 1;
-            let body: b2_sdk::transport::ResponseBody = if first {
+            let body: backblaze::transport::ResponseBody = if first {
                 Box::pin(futures_util::stream::iter(vec![
                     Ok(Bytes::from_static(b"ab")),
                     Err(TransportError::new("dropped")),
@@ -1459,11 +1461,11 @@ async fn resume_rejects_changed_total_before_yielding_bytes() {
         Bytes::from_static(b"ab")
     );
     let err = reader.next().await.unwrap().unwrap_err();
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(err.kind(), backblaze::ErrorKind::StreamIo);
     assert!(
         std::error::Error::source(&err)
             .unwrap()
-            .is::<b2_sdk::files::download::InvalidRangeResponse>()
+            .is::<backblaze::files::download::InvalidRangeResponse>()
     );
     assert!(reader.next().await.is_none());
     assert_eq!(*mock.0.lock().unwrap(), 2);
@@ -1490,7 +1492,7 @@ async fn resume_before_first_byte_accepts_whole_object_but_rejects_changed_total
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let mut calls = self.calls.lock().unwrap();
             calls.push((
@@ -1500,7 +1502,7 @@ async fn resume_before_first_byte_accepts_whole_object_but_rejects_changed_total
                     .map(|h| h.to_str().unwrap().into()),
             ));
             let first = calls.len() == 1;
-            let body: b2_sdk::transport::ResponseBody = if first {
+            let body: backblaze::transport::ResponseBody = if first {
                 Box::pin(futures_util::stream::iter(vec![Err(TransportError::new(
                     "dropped",
                 ))]))
@@ -1546,11 +1548,11 @@ async fn resume_before_first_byte_accepts_whole_object_but_rejects_changed_total
             .unwrap();
         if changed_total {
             let err = reader.next().await.unwrap().unwrap_err();
-            assert_eq!(err.kind(), b2_sdk::ErrorKind::StreamIo);
+            assert_eq!(err.kind(), backblaze::ErrorKind::StreamIo);
             assert!(
                 std::error::Error::source(&err)
                     .unwrap()
-                    .is::<b2_sdk::files::download::InvalidRangeResponse>()
+                    .is::<backblaze::files::download::InvalidRangeResponse>()
             );
         } else {
             assert_eq!(
@@ -1572,8 +1574,8 @@ async fn resume_before_first_byte_accepts_whole_object_but_rejects_changed_total
 async fn bounded_range_resume(
     continuation_id: &'static str,
 ) -> (
-    Result<Bytes, b2_sdk::Error>,
-    b2_sdk::files::download::Verification,
+    Result<Bytes, backblaze::Error>,
+    backblaze::files::download::Verification,
 ) {
     #[derive(Debug)]
     struct Broken {
@@ -1594,7 +1596,7 @@ async fn bounded_range_resume(
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let mut calls = self.calls.lock().unwrap();
             calls.push((
@@ -1602,7 +1604,7 @@ async fn bounded_range_resume(
                 req.headers()["range"].to_str().unwrap().into(),
             ));
             let first = calls.len() == 1;
-            let body: b2_sdk::transport::ResponseBody = if first {
+            let body: backblaze::transport::ResponseBody = if first {
                 Box::pin(futures_util::stream::iter(vec![
                     Ok(Bytes::from_static(b"c")),
                     Err(TransportError::new("dropped")),
@@ -1678,7 +1680,7 @@ async fn bounded_range_resumes_from_next_unread_byte() {
     assert_eq!(continuation.unwrap(), Bytes::from_static(b"de"));
     assert_eq!(
         verification,
-        b2_sdk::files::download::Verification::Unavailable
+        backblaze::files::download::Verification::Unavailable
     );
 }
 
@@ -1687,7 +1689,7 @@ async fn bounded_range_resume_rejects_mismatched_file_id() {
     const OTHER_VERSION: &str = "unexpected-resume-file-id";
     let (continuation, verification) = bounded_range_resume(OTHER_VERSION).await;
     let error = continuation.unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(!error.is_retryable());
     assert!(
         error
@@ -1697,7 +1699,7 @@ async fn bounded_range_resume_rejects_mismatched_file_id() {
     assert!(!format!("{error} {error:?}").contains(OTHER_VERSION));
     assert_eq!(
         verification,
-        b2_sdk::files::download::Verification::Unavailable
+        backblaze::files::download::Verification::Unavailable
     );
 }
 
@@ -1719,7 +1721,7 @@ async fn short_body_eof_resumes_by_id() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let mut calls = self.0.lock().unwrap();
             calls.push((
@@ -1729,7 +1731,7 @@ async fn short_body_eof_resumes_by_id() {
                     .map(|v| v.to_str().unwrap().into()),
             ));
             let first = calls.len() == 1;
-            let body: b2_sdk::transport::ResponseBody = if first {
+            let body: backblaze::transport::ResponseBody = if first {
                 Box::pin(futures_util::stream::iter(vec![Ok(Bytes::from_static(
                     b"ab",
                 ))]))
@@ -1849,13 +1851,12 @@ async fn range_longer_than_remaining_is_clamped() {
         fn execute_stream(
             &self,
             req: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             assert_eq!(req.headers()["range"], "bytes=3-12");
-            let body: b2_sdk::transport::ResponseBody =
-                Box::pin(futures_util::stream::iter(vec![Ok(Bytes::from_static(
-                    b"de",
-                ))]));
+            let body: backblaze::transport::ResponseBody = Box::pin(futures_util::stream::iter(
+                vec![Ok(Bytes::from_static(b"de"))],
+            ));
             Box::pin(async move {
                 Ok(Response::builder()
                     .status(206)
@@ -1889,7 +1890,7 @@ async fn range_longer_than_remaining_is_clamped() {
     assert!(reader.next().await.is_none());
     assert_eq!(
         reader.verification(),
-        b2_sdk::files::download::Verification::Unavailable
+        backblaze::files::download::Verification::Unavailable
     );
 }
 
@@ -1952,12 +1953,12 @@ impl HttpTransport for DownloadDenial {
     fn execute_stream(
         &self,
         request: Request<Bytes>,
-    ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>> {
+    ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>> {
         let future = self.execute(request);
         Box::pin(async move {
             tokio::task::yield_now().await;
             let (parts, body) = future.await?.into_parts();
-            let stream: b2_sdk::transport::ResponseBody =
+            let stream: backblaze::transport::ResponseBody =
                 Box::pin(futures_util::stream::once(async move { Ok(body) }));
             Ok(Response::from_parts(parts, stream))
         })
@@ -1998,7 +1999,7 @@ async fn download_401_refresh_is_bounded_and_selective() {
             Ok(_) => panic!("unauthorized succeeded"),
             Err(error) => error,
         };
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Api);
         assert_eq!(error.status(), Some(401));
         assert_eq!(*mock.auth.lock().unwrap(), expected_auth);
         assert_eq!(*mock.calls.lock().unwrap(), expected_calls);
@@ -2103,13 +2104,14 @@ async fn unreadable_download_error_body_returns_transport_error_without_refreshi
         fn execute_stream(
             &self,
             _: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let status = self.status;
             Box::pin(async move {
-                let stream: b2_sdk::transport::ResponseBody = Box::pin(futures_util::stream::iter(
-                    [Err(TransportError::new("synthetic body failure"))],
-                ));
+                let stream: backblaze::transport::ResponseBody =
+                    Box::pin(futures_util::stream::iter([Err(TransportError::new(
+                        "synthetic body failure",
+                    ))]));
                 Ok(Response::builder().status(status).body(stream).unwrap())
             })
         }
@@ -2139,7 +2141,7 @@ async fn unreadable_download_error_body_returns_transport_error_without_refreshi
             .await
             .err()
             .expect("broken error body must fail");
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Transport);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Transport);
         assert!(error.to_string().contains(diagnostic), "{error}");
         assert_eq!(
             transport
@@ -2167,7 +2169,7 @@ async fn downloads_reject_invalid_returned_ids_and_file_information() {
         fn execute_stream(
             &self,
             request: Request<Bytes>,
-        ) -> BoxFuture<'_, Result<Response<b2_sdk::transport::ResponseBody>, TransportError>>
+        ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>>
         {
             let result = self.mock.execute_stream(request);
             let replacement = self.replacement.clone();
@@ -2220,7 +2222,7 @@ async fn downloads_reject_invalid_returned_ids_and_file_information() {
             .await
             .err()
             .expect("invalid provider metadata must fail");
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(error.to_string().contains(diagnostic), "{error}");
     }
     for (replacement, diagnostic) in [
@@ -2245,7 +2247,7 @@ async fn downloads_reject_invalid_returned_ids_and_file_information() {
             .head_by_name(&bucket, "name", None)
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(error.to_string().contains(diagnostic), "{error}");
     }
 }

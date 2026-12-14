@@ -1,5 +1,5 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::notifications::{WebhookError, WebhookSecret, verify_signature};
+use backblaze::notifications::{WebhookError, WebhookSecret, verify_signature};
 
 #[test]
 fn verify_known_answer() {
@@ -61,7 +61,7 @@ fn verify_accepts_uppercase_hex() {
     assert_eq!(verify_signature(b"Hi There", header, &secret), Ok(()));
 }
 
-use b2_sdk::notifications::{EventType, MAX_WEBHOOK_BODY_SIZE, parse_events, verify_and_parse};
+use backblaze::notifications::{EventType, MAX_WEBHOOK_BODY_SIZE, parse_events, verify_and_parse};
 #[test]
 fn verify_rejects_mismatch_and_wrong_secret() {
     let secret = WebhookSecret::new(vec![0x0b; 20]);
@@ -206,7 +206,7 @@ fn webhook_types_send_sync() {
     fn both<T: Send + Sync>() {}
     both::<WebhookSecret>();
     both::<WebhookError>();
-    both::<b2_sdk::notifications::Event>();
+    both::<backblaze::notifications::Event>();
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn event_types_round_trip_known_and_future_wire_names() {
         "b2:future",
     ] {
         let input = serde_json::json!({"events":[{"eventType":name,"eventId":"message-id"}]});
-        let events = b2_sdk::notifications::parse_events(input.to_string().as_bytes()).unwrap();
+        let events = backblaze::notifications::parse_events(input.to_string().as_bytes()).unwrap();
         let event = &events[0];
         assert_eq!(event.event_id, "message-id");
         assert_eq!(event.event_type.as_str(), name);

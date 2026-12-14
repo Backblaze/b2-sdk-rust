@@ -1,8 +1,8 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 
-use b2_sdk::files::compose::{ComposeOptions, ComposePart};
-use b2_sdk::transport::Simulator;
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::files::compose::{ComposeOptions, ComposePart};
+use backblaze::transport::Simulator;
+use backblaze::{Client, ClientOptions, ErrorKind};
 use std::sync::Arc;
 
 #[tokio::test]
@@ -45,7 +45,7 @@ async fn compose_rejects_invalid_layout_before_any_write() {
 
 #[tokio::test]
 async fn compose_copies_and_uploads_in_order() {
-    use b2_sdk::files::copy::CopyRange;
+    use backblaze::files::copy::CopyRange;
     use futures_util::StreamExt;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-mixed");
@@ -66,7 +66,7 @@ async fn compose_copies_and_uploads_in_order() {
             &bucket,
             "src",
             bytes::Bytes::from(source.clone()),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -86,7 +86,7 @@ async fn compose_copies_and_uploads_in_order() {
         .files()
         .download_by_id(
             &result.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -107,35 +107,35 @@ struct StallComposeUpload {
     sim: Simulator,
     started: Arc<tokio::sync::Notify>,
 }
-impl b2_sdk::transport::HttpTransport for StallComposeUpload {
+impl backblaze::transport::HttpTransport for StallComposeUpload {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         if request.uri().path().contains("/upload/part/") {
             self.started.notify_one();
             Box::pin(std::future::pending())
         } else {
-            b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+            backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
         }
     }
 }
 
 #[tokio::test]
 async fn compose_cancels_after_caller_cancel() {
-    use b2_sdk::files::compose::ComposeCancellation;
+    use backblaze::files::compose::ComposeCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-cancel");
     let started = Arc::new(tokio::sync::Notify::new());
@@ -199,7 +199,7 @@ async fn compose_sends_caller_file_info_on_start() {
         ComposePart::upload(Box::new(std::io::Cursor::new(vec![2])), 1),
     ];
     let checksum =
-        b2_sdk::types::Sha1Digest::from_hex("0123456789012345678901234567890123456789").unwrap();
+        backblaze::types::Sha1Digest::from_hex("0123456789012345678901234567890123456789").unwrap();
     let options = ComposeOptions::default()
         .with_content_type("application/test")
         .with_whole_file_sha1(checksum)
@@ -255,7 +255,7 @@ async fn compose_cancels_started_file_if_source_is_short() {
 
 #[tokio::test]
 async fn compose_reports_cleanup_failure_without_masking_original() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_cancel_large_file",
         1,
@@ -296,8 +296,8 @@ async fn compose_reports_cleanup_failure_without_masking_original() {
 
 async fn assert_compose_orphan_id(
     client: &Client,
-    bucket: &b2_sdk::types::BucketId,
-    error: &b2_sdk::Error,
+    bucket: &backblaze::types::BucketId,
+    error: &backblaze::Error,
 ) {
     let response = client
         .post_json(
@@ -313,7 +313,9 @@ async fn assert_compose_orphan_id(
     assert_eq!(files[0]["fileName"], "out");
     let id = files[0]["fileId"].as_str().expect("unfinished file ID");
     assert_eq!(
-        error.orphaned_file_id().map(b2_sdk::types::FileId::as_str),
+        error
+            .orphaned_file_id()
+            .map(backblaze::types::FileId::as_str),
         Some(id),
         "compose error must identify the unfinished upload",
     );
@@ -325,13 +327,13 @@ struct StallFirstCancel {
     started: Arc<tokio::sync::Notify>,
     seen: std::sync::atomic::AtomicBool,
 }
-impl b2_sdk::transport::HttpTransport for StallFirstCancel {
+impl backblaze::transport::HttpTransport for StallFirstCancel {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         if request.uri().path().ends_with("b2_cancel_large_file")
             && !self.seen.swap(true, std::sync::atomic::Ordering::SeqCst)
@@ -339,17 +341,17 @@ impl b2_sdk::transport::HttpTransport for StallFirstCancel {
             self.started.notify_one();
             Box::pin(std::future::pending())
         } else {
-            b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+            backblaze::transport::HttpTransport::execute(&self.sim, request)
         }
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
 }
 
@@ -401,7 +403,7 @@ async fn compose_drop_during_explicit_cleanup_retries_best_effort() {
 
 #[tokio::test]
 async fn compose_renews_failed_part_url_and_reuses_it() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_upload_part",
         1,
@@ -439,8 +441,8 @@ async fn compose_renews_failed_part_url_and_reuses_it() {
 
 #[tokio::test]
 async fn compose_layout_boundaries_are_checked_without_requests() {
-    use b2_sdk::files::copy::CopyRange;
-    use b2_sdk::types::FileId;
+    use backblaze::files::copy::CopyRange;
+    use backblaze::types::FileId;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-bounds");
     let client = Client::new(
@@ -502,17 +504,18 @@ async fn compose_layout_boundaries_are_checked_without_requests() {
 
 #[derive(Debug)]
 struct WrongCopyLength(Simulator);
-impl b2_sdk::transport::HttpTransport for WrongCopyLength {
+impl backblaze::transport::HttpTransport for WrongCopyLength {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let copy = request.uri().path().ends_with("b2_copy_part");
         Box::pin(async move {
-            let mut response = b2_sdk::transport::HttpTransport::execute(&self.0, request).await?;
+            let mut response =
+                backblaze::transport::HttpTransport::execute(&self.0, request).await?;
             if copy && response.status().is_success() {
                 let mut value: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 value["contentLength"] = serde_json::json!(4_999_999);
@@ -523,12 +526,12 @@ impl b2_sdk::transport::HttpTransport for WrongCopyLength {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.0, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.0, request)
     }
 }
 
@@ -552,14 +555,14 @@ async fn copy_part_inconsistent_response_fails() {
             &bucket,
             "src",
             bytes::Bytes::from(vec![7; 5_000_000]),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
     let parts = vec![
         ComposePart::copy(
             src.file_id.clone(),
-            Some(b2_sdk::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
+            Some(backblaze::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
         ),
         ComposePart::upload(Box::new(std::io::Cursor::new(vec![2])), 1),
     ];
@@ -672,19 +675,19 @@ struct LostComposeFinish {
     reported_sha1: Option<&'static str>,
     first: std::sync::atomic::AtomicBool,
 }
-impl b2_sdk::transport::HttpTransport for LostComposeFinish {
+impl backblaze::transport::HttpTransport for LostComposeFinish {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let lose = request.uri().path().ends_with("b2_finish_large_file")
             && !self.first.swap(true, std::sync::atomic::Ordering::SeqCst);
         let lookup = request.uri().path().ends_with("b2_get_file_info");
         Box::pin(async move {
-            let response = b2_sdk::transport::HttpTransport::execute(&self.sim, request).await?;
+            let response = backblaze::transport::HttpTransport::execute(&self.sim, request).await?;
             // B2 normally returns "none" for multipart. Script a service checksum
             // only in the cases that explicitly exercise that stronger evidence.
             if lookup && let Some(sha1) = self.reported_sha1 {
@@ -697,7 +700,7 @@ impl b2_sdk::transport::HttpTransport for LostComposeFinish {
                 ));
             }
             if lose {
-                Err(b2_sdk::transport::TransportError::outcome_unknown(
+                Err(backblaze::transport::TransportError::outcome_unknown(
                     "synthetic lost finish response",
                 ))
             } else {
@@ -707,18 +710,18 @@ impl b2_sdk::transport::HttpTransport for LostComposeFinish {
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
 }
 async fn compose_after_lost_finish(
     reported_sha1: Option<&'static str>,
     options: ComposeOptions,
-) -> Result<b2_sdk::types::file::FileVersion, b2_sdk::Error> {
+) -> Result<backblaze::types::file::FileVersion, backblaze::Error> {
     let sim = Simulator::new();
     let bucket = sim.seed("compose-finish-reconcile");
     let (_, result) = compose_with_lost_finish(&sim, &bucket, reported_sha1, options).await;
@@ -729,12 +732,12 @@ async fn compose_after_lost_finish(
 
 async fn compose_with_lost_finish(
     sim: &Simulator,
-    bucket: &b2_sdk::types::BucketId,
+    bucket: &backblaze::types::BucketId,
     reported_sha1: Option<&'static str>,
     options: ComposeOptions,
 ) -> (
     Client,
-    Result<b2_sdk::types::file::FileVersion, b2_sdk::Error>,
+    Result<backblaze::types::file::FileVersion, backblaze::Error>,
 ) {
     let client = Client::new(
         "id",
@@ -765,7 +768,7 @@ async fn compose_with_lost_finish(
 const COMPOSE_SHA1: &str = "a8dcca358ddb714ca2a65bcb7584c15e0cbb7e8f";
 fn compose_with_digest() -> ComposeOptions {
     ComposeOptions::default()
-        .with_whole_file_sha1(b2_sdk::types::Sha1Digest::from_hex(COMPOSE_SHA1).unwrap())
+        .with_whole_file_sha1(backblaze::types::Sha1Digest::from_hex(COMPOSE_SHA1).unwrap())
 }
 
 #[tokio::test(start_paused = true)]
@@ -781,7 +784,7 @@ async fn finish_timeout_reconciles_compose_start_digest_with_no_service_digest()
     let file = compose_after_lost_finish(None, compose_with_digest())
         .await
         .unwrap();
-    assert_eq!(file.content_sha1, b2_sdk::types::ContentSha1::None);
+    assert_eq!(file.content_sha1, backblaze::types::ContentSha1::None);
     assert_eq!(file.content_length, 5_000_001);
 }
 
@@ -798,14 +801,14 @@ async fn finish_timeout_without_content_identity_stays_unknown() {
         let error = compose_after_lost_finish(reported, options)
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Timeout);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Timeout);
         assert_eq!(error.orphaned_file_id(), None);
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn compose_finish_reconciliation_404_preserves_timeout_and_upload_id() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
 
     // Reject both finish requests. The first response is lost, and file info
     // returns a real simulator 404 because the upload has not been finalized.
@@ -902,34 +905,37 @@ struct RecordCompose {
     sim: Simulator,
     events: std::sync::Mutex<Vec<(String, serde_json::Value)>>,
 }
-impl b2_sdk::transport::HttpTransport for RecordCompose {
+impl backblaze::transport::HttpTransport for RecordCompose {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let path = request.uri().path().rsplit('/').next().unwrap().to_owned();
         let body = serde_json::from_slice(request.body()).unwrap_or(serde_json::Value::Null);
         self.events.lock().unwrap().push((path, body));
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_stream(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<b2_sdk::transport::ResponseBody>, b2_sdk::transport::TransportError>,
+        Result<
+            http::Response<backblaze::transport::ResponseBody>,
+            backblaze::transport::TransportError,
+        >,
     > {
-        b2_sdk::transport::HttpTransport::execute_stream(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_stream(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let path = if request.uri().path().contains("/upload/part/") {
             "b2_upload_part"
@@ -938,7 +944,7 @@ impl b2_sdk::transport::HttpTransport for RecordCompose {
         };
         let headers = serde_json::json!({"number":request.headers().get("x-bz-part-number").and_then(|v| v.to_str().ok()),"length":request.headers().get("content-length").and_then(|v| v.to_str().ok()),"sha1":request.headers().get("x-bz-content-sha1").and_then(|v| v.to_str().ok())});
         self.events.lock().unwrap().push((path.into(), headers));
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
 }
 #[tokio::test]
@@ -970,21 +976,21 @@ async fn compose_upload_copy_upload_preserves_order_and_hashes() {
             &bucket,
             "src",
             bytes::Bytes::from(copied.clone()),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
     let expected_hashes = vec![
-        b2_sdk::types::Sha1Digest(Sha1::digest(&uploaded).into()).to_string(),
+        backblaze::types::Sha1Digest(Sha1::digest(&uploaded).into()).to_string(),
         source.content_sha1.to_string(),
-        b2_sdk::types::Sha1Digest(Sha1::digest(b"end").into()).to_string(),
+        backblaze::types::Sha1Digest(Sha1::digest(b"end").into()).to_string(),
     ];
     transport.events.lock().unwrap().clear();
     let parts = vec![
         ComposePart::upload(Box::new(std::io::Cursor::new(uploaded.clone())), 5_000_000),
         ComposePart::copy(
             source.file_id.clone(),
-            Some(b2_sdk::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
+            Some(backblaze::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
         ),
         ComposePart::upload(Box::new(std::io::Cursor::new(b"end".to_vec())), 3),
     ];
@@ -1023,7 +1029,7 @@ async fn compose_upload_copy_upload_preserves_order_and_hashes() {
         .files()
         .download_by_id(
             &result.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -1059,7 +1065,7 @@ async fn compose_calls_in_expected_order_and_finishes_with_ordered_hashes() {
             &bucket,
             "src",
             bytes::Bytes::from(vec![7; 5_000_000]),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -1068,7 +1074,7 @@ async fn compose_calls_in_expected_order_and_finishes_with_ordered_hashes() {
     let parts = vec![
         ComposePart::copy(
             src.file_id.clone(),
-            Some(b2_sdk::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
+            Some(backblaze::files::copy::CopyRange::new(0, 4_999_999).unwrap()),
         ),
         ComposePart::upload(Box::new(std::io::Cursor::new(b"abc".to_vec())), 3),
     ];
@@ -1111,27 +1117,27 @@ async fn compose_calls_in_expected_order_and_finishes_with_ordered_hashes() {
 
 #[derive(Debug)]
 struct WrongUploadDigest(Simulator);
-impl b2_sdk::transport::HttpTransport for WrongUploadDigest {
+impl backblaze::transport::HttpTransport for WrongUploadDigest {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.0, request)
+        backblaze::transport::HttpTransport::execute(&self.0, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let part = request.uri().path().contains("/upload/part/");
         Box::pin(async move {
             let mut response =
-                b2_sdk::transport::HttpTransport::execute_upload(&self.0, request).await?;
+                backblaze::transport::HttpTransport::execute_upload(&self.0, request).await?;
             if part && response.status().is_success() {
                 let mut value: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 value["contentSha1"] =
@@ -1182,22 +1188,22 @@ struct HoldFirstPart {
     release: Arc<tokio::sync::Semaphore>,
     count: std::sync::atomic::AtomicUsize,
 }
-impl b2_sdk::transport::HttpTransport for HoldFirstPart {
+impl backblaze::transport::HttpTransport for HoldFirstPart {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let index = self.count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Box::pin(async move {
@@ -1205,7 +1211,7 @@ impl b2_sdk::transport::HttpTransport for HoldFirstPart {
                 self.second.notify_one();
             }
             let response =
-                b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute_upload(&self.sim, request).await?;
             if index == 0 {
                 self.first.notify_one();
                 self.release.acquire().await.unwrap().forget();
@@ -1316,7 +1322,7 @@ async fn compose_bounds_stalled_cleanup() {
 
 #[tokio::test]
 async fn compose_overlapping_copy_ranges_repeat_source_bytes() {
-    use b2_sdk::files::copy::CopyRange;
+    use backblaze::files::copy::CopyRange;
     use futures_util::StreamExt;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-overlap");
@@ -1338,7 +1344,7 @@ async fn compose_overlapping_copy_ranges_repeat_source_bytes() {
             &bucket,
             "src",
             bytes::Bytes::from(source_bytes),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -1356,7 +1362,7 @@ async fn compose_overlapping_copy_ranges_repeat_source_bytes() {
         .files()
         .download_by_id(
             &file.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -1373,8 +1379,8 @@ async fn compose_overlapping_copy_ranges_repeat_source_bytes() {
 
 #[tokio::test]
 async fn copied_range_size_boundaries_are_rejected_before_start() {
-    use b2_sdk::files::copy::CopyRange;
-    use b2_sdk::types::FileId;
+    use backblaze::files::copy::CopyRange;
+    use backblaze::types::FileId;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-copy-bounds");
     let client = Client::new(
@@ -1408,7 +1414,7 @@ async fn copied_range_size_boundaries_are_rejected_before_start() {
 
 #[tokio::test(start_paused = true)]
 async fn compose_upload_retry_attempts_are_capped_at_five() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let failures = (1..=20)
         .map(|n| ScriptedFailure::new("b2_upload_part", n, 429, "too_many_requests", "retry"))
         .collect();
@@ -1473,7 +1479,7 @@ async fn compose_reads_only_declared_source_length() {
         .files()
         .download_by_id(
             &result.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -1494,27 +1500,27 @@ struct IncorrectPartResponse {
     field: &'static str,
     value: serde_json::Value,
 }
-impl b2_sdk::transport::HttpTransport for IncorrectPartResponse {
+impl backblaze::transport::HttpTransport for IncorrectPartResponse {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute(&self.sim, request)
+        backblaze::transport::HttpTransport::execute(&self.sim, request)
     }
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let part = request.uri().path().contains("/upload/part/");
         Box::pin(async move {
             let mut response =
-                b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request).await?;
+                backblaze::transport::HttpTransport::execute_upload(&self.sim, request).await?;
             if part && response.status().is_success() {
                 let mut body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
                 body[self.field] = self.value.clone();
@@ -1583,7 +1589,7 @@ async fn compose_rejects_each_inconsistent_upload_part_response_field() {
 
 #[tokio::test]
 async fn pre_cancelled_compose_sends_no_start_or_cancel_request() {
-    use b2_sdk::files::compose::ComposeCancellation;
+    use backblaze::files::compose::ComposeCancellation;
     let sim = Simulator::new();
     let bucket = sim.seed("compose-pre-cancel");
     let client = Client::new(
@@ -1673,7 +1679,7 @@ async fn compose_reader_error_is_preserved_and_cancels_started_file() {
 
 #[tokio::test]
 async fn compose_rejects_mismatched_part_endpoint_before_upload() {
-    use b2_sdk::transport::{HttpTransport, ScriptedFailure};
+    use backblaze::transport::{HttpTransport, ScriptedFailure};
     use bytes::Bytes;
     use serde_json::{Value, json};
 
@@ -1766,7 +1772,7 @@ async fn compose_rejects_mismatched_part_endpoint_before_upload() {
 
 #[tokio::test]
 async fn compose_rejects_bad_part_endpoint_replies_and_cancels_the_start() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     for (status, response, kind, diagnostic) in [
         (
             403,
@@ -1847,7 +1853,7 @@ async fn compose_rejects_bad_part_endpoint_replies_and_cancels_the_start() {
 
 #[tokio::test]
 async fn compose_does_not_finish_after_a_premature_or_malformed_part_response() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use bytes::Bytes;
     use futures_util::StreamExt as _;
     use http::{Request, Response};
@@ -1954,17 +1960,17 @@ struct ContradictoryComposeFinish {
     committed: std::sync::Mutex<Option<String>>,
 }
 
-impl b2_sdk::transport::HttpTransport for ContradictoryComposeFinish {
+impl backblaze::transport::HttpTransport for ContradictoryComposeFinish {
     fn execute(
         &self,
         request: http::Request<bytes::Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
         let finish = request.uri().path().ends_with("b2_finish_large_file");
         Box::pin(async move {
-            let response = b2_sdk::transport::HttpTransport::execute(&self.sim, request).await?;
+            let response = backblaze::transport::HttpTransport::execute(&self.sim, request).await?;
             if !finish || !response.status().is_success() {
                 return Ok(response);
             }
@@ -1981,12 +1987,12 @@ impl b2_sdk::transport::HttpTransport for ContradictoryComposeFinish {
 
     fn execute_upload(
         &self,
-        request: http::Request<b2_sdk::transport::RequestBody>,
-    ) -> b2_sdk::transport::BoxFuture<
+        request: http::Request<backblaze::transport::RequestBody>,
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<bytes::Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<bytes::Bytes>, backblaze::transport::TransportError>,
     > {
-        b2_sdk::transport::HttpTransport::execute_upload(&self.sim, request)
+        backblaze::transport::HttpTransport::execute_upload(&self.sim, request)
     }
 }
 

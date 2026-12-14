@@ -1,10 +1,10 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 
-use b2_sdk::files::upload::ReplayableSource;
-use b2_sdk::transport::{
+use backblaze::files::upload::ReplayableSource;
+use backblaze::transport::{
     BoxFuture, HttpTransport, RequestBody, ScriptedFailure, Simulator, TransportError,
 };
-use b2_sdk::{Client, ClientOptions, UploadBody, UploadOptions};
+use backblaze::{Client, ClientOptions, UploadBody, UploadOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -134,12 +134,12 @@ async fn four_file_sync_sixteen_part_aggregate_peak_has_no_part_buffers() {
     PEAK_PART_BYTES.store(0, Ordering::SeqCst);
     LARGE_ALLOCATIONS.store(0, Ordering::SeqCst);
     TRACK.store(true, Ordering::SeqCst);
-    let result = b2_sdk::sync::sync(
+    let result = backblaze::sync::sync(
         &client,
         &bucket,
         "",
         root.path(),
-        b2_sdk::sync::SyncOptions::default(),
+        backblaze::sync::SyncOptions::default(),
     )
     .await
     .unwrap();
