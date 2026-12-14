@@ -1,4 +1,4 @@
-use b2_sdk::types::upload::UploadUrlResponse;
+use backblaze::types::upload::UploadUrlResponse;
 fn serialize(value: &UploadUrlResponse) {
     let _ = serde_json::to_string(value);
 }

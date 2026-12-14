@@ -77,7 +77,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "b2-sdk"
+name = "backblaze"
 version = "0.1.0"
 dependencies = [
  "base64",

@@ -200,9 +200,9 @@ impl SessionStore for InMemoryStore {
 ///
 /// ```no_run
 /// use std::sync::Arc;
-/// use b2_sdk::{Client, ClientOptions, ErrorKind};
-/// use b2_sdk::auth::FileStore;
-/// # async fn example() -> Result<(), b2_sdk::Error> {
+/// use backblaze::{Client, ClientOptions, ErrorKind};
+/// use backblaze::auth::FileStore;
+/// # async fn example() -> Result<(), backblaze::Error> {
 /// let store = Arc::new(FileStore::new("/private/path/session.json"));
 /// let client = Client::new("key-id", "application-key", ClientOptions::new().with_session_store(store)).await;
 /// match client {

@@ -1,16 +1,16 @@
 #![cfg(feature = "unstable-data-plane")]
 #![cfg(feature = "simulator")]
-use b2_sdk::files::download::Verification;
-use b2_sdk::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
-use b2_sdk::types::BucketName;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::download::Verification;
+use backblaze::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
+use backblaze::types::BucketName;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use std::sync::Arc;
 
 #[tokio::test]
 async fn simulator_parallel_download_empty_by_name_succeeds() {
-    let simulator = b2_sdk::transport::Simulator::new();
+    let simulator = backblaze::transport::Simulator::new();
     let bucket = simulator.seed("parallel-empty");
     let client = Client::new(
         "id",
@@ -28,7 +28,7 @@ async fn simulator_parallel_download_empty_by_name_succeeds() {
             &bucket,
             "empty",
             Bytes::new(),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -49,7 +49,7 @@ async fn simulator_parallel_download_empty_by_name_succeeds() {
 
 #[tokio::test]
 async fn simulator_parallel_download_verifies_at_advertised_length() {
-    let simulator = b2_sdk::transport::Simulator::new();
+    let simulator = backblaze::transport::Simulator::new();
     let bucket = simulator.seed("parallel-verification");
     let client = Client::new(
         "id",
@@ -67,7 +67,7 @@ async fn simulator_parallel_download_verifies_at_advertised_length() {
             &bucket,
             "payload",
             Bytes::from_static(b"abc"),
-            b2_sdk::UploadOptions::default(),
+            backblaze::UploadOptions::default(),
         )
         .await
         .unwrap();
@@ -89,7 +89,7 @@ async fn simulator_parallel_download_verifies_at_advertised_length() {
 
 #[tokio::test]
 async fn oversized_parallel_chunks_are_rejected_before_download() {
-    let simulator = b2_sdk::transport::Simulator::new();
+    let simulator = backblaze::transport::Simulator::new();
     let client = Client::new(
         "id",
         "simulator-key",
@@ -116,7 +116,7 @@ async fn oversized_parallel_chunks_are_rejected_before_download() {
             Ok(_) => panic!("oversized chunk accepted"),
             Err(error) => error,
         };
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert_eq!(simulator.calls(), before);
 }

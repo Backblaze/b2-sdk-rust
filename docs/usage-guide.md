@@ -35,8 +35,8 @@ The complete example below is also checked in as [usage_first_transfer.rs](../ex
 #[cfg(feature = "unstable-data-plane")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use b2_sdk::files::download::DownloadOptions;
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use bytes::Bytes;
     use tokio::io::AsyncReadExt;
 
@@ -105,8 +105,8 @@ Each subsequent Rust block is a function extracted from [usage_workflows.rs](../
 A bucket name identifies the bucket to people; operations such as uploads take its `BucketId`. Listing is constrained by the authorization granted to the key. When updating configuration, choose only the fields you mean to change and consider revision-based concurrency when another actor might update the bucket.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn buckets(client: &Client, name: &str) -> Result<(), Error> {
@@ -125,8 +125,8 @@ Set `part_size` and `concurrency` for multipart transfers. The SDK buffers parts
 The following example opens a local file and selects a part size and concurrency. It enables resume so a compatible unfinished transfer can be reused. The returned result contains the file version and an explicit whole-file verification state; do not treat unavailable verification as a checksum match.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn upload(client: &Client, bucket: &BucketId, path: &Path, name: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -161,12 +161,12 @@ Read by bucket name and object name for the currently visible version, or by fil
 ### Download a version by file ID
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn download(client: &Client, id: &FileId) -> Result<(), Box<dyn std::error::Error>> {
-    use b2_sdk::files::download::DownloadOptions;
+    use backblaze::files::download::DownloadOptions;
     use tokio::io::AsyncReadExt;
     let options = DownloadOptions::default().with_progress(|done, total| println!("{done} / {total:?}"));
     let mut reader = client.files().download_by_id(id, options).await?;
@@ -190,12 +190,12 @@ The example collects the full body in memory for clarity. For large files, copy 
 The following stream prints visible file names and virtual folder entries. Iteration itself can fail after earlier pages were returned; handle each `Result` instead of assuming a successful initial call means all pages succeeded.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn list(client: &Client, bucket: &BucketId) -> Result<(), Error> {
-    use b2_sdk::files::{FileEntry, ListOptions};
+    use backblaze::files::{FileEntry, ListOptions};
     use futures_util::StreamExt;
     let stream = client.files().list_names(bucket, ListOptions::default().with_prefix("docs/").with_page_size(100))?;
     futures_util::pin_mut!(stream);
@@ -225,12 +225,12 @@ An unfinished large upload is not returned by `info_by_id`: the service returns 
 `FilesClient::copy` copies a source file ID to a destination bucket and name. `CopyOptions` supports a range, metadata and source/destination SSE-C settings. Copy permissions and service limits apply. [Copy API](../src/files/copy.rs)
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn copy(client: &Client, source: &FileId, bucket: &BucketId, name: &str) -> Result<(), Error> {
-    use b2_sdk::files::copy::CopyOptions;
+    use backblaze::files::copy::CopyOptions;
     let version = client.files().copy(source, bucket, name, CopyOptions::default()).await?;
     println!("Copied version {}", version.file_id);
     Ok(())
@@ -244,13 +244,13 @@ A copy creates a new destination version. A lost response can make its outcome u
 `FilesClient::compose` combines `ComposePart::upload` and `ComposePart::copy` parts. Configure content type, checksum, retention, legal hold or `ComposeCancellation` with `ComposeOptions`. Part ordering and B2 multipart size rules matter. [Compose API](../src/files/compose.rs)
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn compose(client: &Client, source: FileId, bucket: &BucketId, name: &str) -> Result<(), Error> {
-    use b2_sdk::files::compose::{ComposeOptions, ComposePart};
-    use b2_sdk::files::copy::CopyRange;
+    use backblaze::files::compose::{ComposeOptions, ComposePart};
+    use backblaze::files::copy::CopyRange;
     let parts = vec![ComposePart::copy(source.clone(), Some(CopyRange::new(0, 4_999_999)?)), ComposePart::copy(source, None)];
     let version = client.files().compose(bucket, name, parts, ComposeOptions::default()).await?;
     println!("Composed version {}", version.file_id);
@@ -267,12 +267,12 @@ This example copies the first 5,000,000 bytes and then the whole source as two o
 Start with a dry run and inspect the planned result before enabling writes. Sync uploads under a remote prefix; it does not imply a general bidirectional mirror or automatic remote deletion. The SHA-1 comparator and metadata availability affect whether a file can safely be skipped.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
-async fn plan_sync(client: &Client, bucket: &BucketId, root: &Path) -> Result<(), b2_sdk::sync::SyncError> {
-    use b2_sdk::sync::{sync, Comparator, SyncOptions};
+async fn plan_sync(client: &Client, bucket: &BucketId, root: &Path) -> Result<(), backblaze::sync::SyncError> {
+    use backblaze::sync::{sync, Comparator, SyncOptions};
     let options = SyncOptions::default().with_compare(Comparator::Sha1).with_dry_run(true);
     let result = sync(client, bucket, "backup/", root, options).await?;
     println!("Would upload {} files; skip {}", result.uploaded().len(), result.skipped().len());
@@ -287,8 +287,8 @@ On an error, inspect `SyncError::result()` for completed, skipped and failed pat
 `client.keys().create`, `list` and `delete` manage keys. Build `CreateKeyOptions` with capabilities and optional bucket, prefix and lifetime restrictions. Listed `Key` values expose capabilities; a created key's secret is sensitive and is not returned by later listing. The client does not expose a general public accessor for the current session's full capability list. `allowed_bucket_ref` provides a narrower trusted bucket identity when available. [Keys](../src/keys.rs) · [Client](../src/client.rs)
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn list_keys(client: &Client) -> Result<(), Error> {
@@ -330,12 +330,12 @@ SSE-B2 asks B2 to manage encryption keys. Use `UploadOptions::with_sse_b2()` for
 For customer-managed encryption, retain the 32-byte key securely and supply the same key when reading the object. The SDK does not store the customer’s original key for later recovery. The example accepts key bytes from the caller; do not substitute a hard-coded key in production.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn encrypted_upload(client: &Client, bucket: &BucketId, key: [u8; 32]) -> Result<(), Error> {
-    use b2_sdk::encryption::SseCustomerKey;
+    use backblaze::encryption::SseCustomerKey;
     use bytes::Bytes;
     let options = UploadOptions::default().with_customer_key(SseCustomerKey::new(key));
     client.files().upload(bucket, "private.txt", Bytes::from_static(b"private"), options).await?;
@@ -362,12 +362,12 @@ Rules describe destination and event filtering. Replacing a rule set can overwri
 Verify the signature against the exact raw bytes before parsing or modifying the body. Reject invalid signatures and bound the HTTP request body at your server; the helper does not replace endpoint authentication or replay policy.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
-fn webhook(body: &[u8], signature: &str, secret: Vec<u8>) -> Result<usize, b2_sdk::notifications::WebhookError> {
-    use b2_sdk::notifications::{verify_and_parse, WebhookSecret};
+fn webhook(body: &[u8], signature: &str, secret: Vec<u8>) -> Result<usize, backblaze::notifications::WebhookError> {
+    use backblaze::notifications::{verify_and_parse, WebhookSecret};
     let events = verify_and_parse(body, signature, &WebhookSecret::new(secret))?;
     Ok(events.len())
 }
@@ -380,8 +380,8 @@ fn webhook(body: &[u8], signature: &str, secret: Vec<u8>) -> Result<usize, b2_sd
 The token is a bearer credential for the selected prefix and lifetime. Share it only over a secure channel with the intended recipient, and avoid printing either the token or an authorized URL.
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn token(client: &Client, bucket: &BucketId) -> Result<(), Error> {
@@ -398,12 +398,12 @@ async fn token(client: &Client, bucket: &BucketId) -> Result<(), Error> {
 Pass an `Arc<FileSessionStore>` to `ClientOptions::with_session_store` to persist authorization data. The client validates cached sessions and can reauthorize when appropriate. Treat the store as sensitive credential material and protect its path. Check `Client::take_persistence_warnings` for persistence failures after initialization. [Session stores](../src/auth/store.rs)
 
 ```rust
-use b2_sdk::{Client, Error, UploadFile, UploadOptions};
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::types::{BucketId, FileId};
 use std::path::Path;
 
 async fn session(id: String, key: String, path: &Path) -> Result<Client, Error> {
-    use b2_sdk::{ClientOptions, FileSessionStore};
+    use backblaze::{ClientOptions, FileSessionStore};
     use std::sync::Arc;
     let options = ClientOptions::new().with_session_store(Arc::new(FileSessionStore::new(path)));
     Client::new(id, key, options).await
@@ -414,7 +414,7 @@ The store contains sensitive session data. Choose a protected path, manage its l
 
 ## Import only the packages you need
 
-Import `Client` and `ClientOptions` from `b2_sdk`; feature-specific types live in modules such as `b2_sdk::files`, `b2_sdk::keys` and `b2_sdk::notifications`. The default feature supplies the HTTP backend. Disable default features only when providing a suitable `HttpTransport`; enable `simulator` separately for the in-crate test backend.
+Import `Client` and `ClientOptions` from `backblaze`; feature-specific types live in modules such as `backblaze::files`, `backblaze::keys` and `backblaze::notifications`. The default feature supplies the HTTP backend. Disable default features only when providing a suitable `HttpTransport`; enable `simulator` separately for the in-crate test backend.
 
 Rust uses Cargo features rather than Go-style separate importable packages. The SDK has modules under one crate, with data-plane modules and associated wire types gated together by `unstable-data-plane`. `reqwest-backend` is enabled by default; disabling it makes the application responsible for supplying a transport. Cargo features are additive across the dependency graph.
 

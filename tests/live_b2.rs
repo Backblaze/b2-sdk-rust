@@ -2,22 +2,22 @@
 //! offline fixture lifecycle checks.
 #![cfg(all(feature = "reqwest-backend", feature = "unstable-data-plane"))]
 
-use b2_sdk::buckets::notifications::{
+use backblaze::buckets::notifications::{
     NotificationEvent, NotificationRule, NotificationTarget, WebhookTarget,
 };
-use b2_sdk::buckets::{Bucket, BucketCreate, BucketFilter};
+use backblaze::buckets::{Bucket, BucketCreate, BucketFilter};
 
-use b2_sdk::encryption::SseCustomerKey;
-use b2_sdk::files::compose::{ComposeOptions, ComposePart};
-use b2_sdk::files::copy::{CopyOptions, CopyRange};
-use b2_sdk::files::delete::{BypassGovernance, DeleteVersionOptions};
-use b2_sdk::files::download::{DownloadOptions, Verification};
-use b2_sdk::files::retention::{FileRetention, FileRetentionState, UpdateRetentionOptions};
-use b2_sdk::files::upload::UploadVerification;
-use b2_sdk::files::{FileEntry, ListOptions};
-use b2_sdk::keys::CreateKeyOptions;
-use b2_sdk::types::{BucketId, Capability, LegalHold, RetentionMode};
-use b2_sdk::{Client, ClientOptions, UploadOptions};
+use backblaze::encryption::SseCustomerKey;
+use backblaze::files::compose::{ComposeOptions, ComposePart};
+use backblaze::files::copy::{CopyOptions, CopyRange};
+use backblaze::files::delete::{BypassGovernance, DeleteVersionOptions};
+use backblaze::files::download::{DownloadOptions, Verification};
+use backblaze::files::retention::{FileRetention, FileRetentionState, UpdateRetentionOptions};
+use backblaze::files::upload::UploadVerification;
+use backblaze::files::{FileEntry, ListOptions};
+use backblaze::keys::CreateKeyOptions;
+use backblaze::types::{BucketId, Capability, LegalHold, RetentionMode};
+use backblaze::{Client, ClientOptions, UploadOptions};
 use bytes::Bytes;
 use futures_util::{FutureExt, TryStreamExt, pin_mut};
 use std::panic::AssertUnwindSafe;
@@ -521,7 +521,7 @@ async fn clean_up(client: &Client, name: &str) -> FixtureResult {
         .iter()
         .any(|(_, file_name)| file_name == "key-fixture")
     {
-        let fixture_keys: Result<_, b2_sdk::Error> = async {
+        let fixture_keys: Result<_, backblaze::Error> = async {
             let keys = client.keys().list(Some(100))?;
             pin_mut!(keys);
             let mut fixture_keys = Vec::new();
@@ -601,7 +601,7 @@ async fn clean_up(client: &Client, name: &str) -> FixtureResult {
 }
 
 fn live_diagnostic(error: &(dyn std::error::Error + 'static)) -> String {
-    if let Some(error) = error.downcast_ref::<b2_sdk::Error>() {
+    if let Some(error) = error.downcast_ref::<backblaze::Error>() {
         format!("B2 error {:?}, HTTP {:?}", error.kind(), error.status())
     } else if error.is::<std::io::Error>() {
         "I/O failed during live fixture".into()
@@ -613,7 +613,9 @@ fn live_diagnostic(error: &(dyn std::error::Error + 'static)) -> String {
 #[cfg(feature = "simulator")]
 mod simulator_checks {
     use super::*;
-    use b2_sdk::transport::{HttpTransport, RequestBody, ResponseBody, ScriptedFailure, Simulator};
+    use backblaze::transport::{
+        HttpTransport, RequestBody, ResponseBody, ScriptedFailure, Simulator,
+    };
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -655,9 +657,9 @@ mod simulator_checks {
         fn execute_upload(
             &self,
             req: http::Request<RequestBody>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             self.0.execute_upload(req)
         }
@@ -665,9 +667,9 @@ mod simulator_checks {
         fn execute_stream(
             &self,
             req: http::Request<Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<ResponseBody>, b2_sdk::transport::TransportError>,
+            Result<http::Response<ResponseBody>, backblaze::transport::TransportError>,
         > {
             self.0.execute_stream(req)
         }
@@ -675,9 +677,9 @@ mod simulator_checks {
         fn execute(
             &self,
             req: http::Request<Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             let path = req.uri().path();
             let needs_extra_capability = path.ends_with("/b2_list_keys")
@@ -815,9 +817,9 @@ mod simulator_checks {
         fn execute_upload(
             &self,
             req: http::Request<RequestBody>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             self.0.execute_upload(req)
         }
@@ -825,9 +827,9 @@ mod simulator_checks {
         fn execute(
             &self,
             req: http::Request<Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             if req
                 .uri()
@@ -989,7 +991,7 @@ mod simulator_checks {
             .unwrap_err();
 
         assert_eq!(
-            error.downcast_ref::<b2_sdk::Error>().unwrap().status(),
+            error.downcast_ref::<backblaze::Error>().unwrap().status(),
             Some(403)
         );
         assert_eq!(
@@ -1046,8 +1048,10 @@ mod simulator_checks {
         let error = run_fixture(&simulate(&simulator).await, "rust-sdk-ci-failure")
             .await
             .unwrap_err();
-        let error = error.downcast::<b2_sdk::Error>().expect("copy API error");
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+        let error = error
+            .downcast::<backblaze::Error>()
+            .expect("copy API error");
+        assert_eq!(error.kind(), backblaze::ErrorKind::Api);
         assert_eq!(error.status(), Some(403));
         assert_eq!(error.b2_code(), Some("access_denied"));
         let calls = simulator.calls();
@@ -1168,9 +1172,9 @@ mod simulator_checks {
         fn execute(
             &self,
             req: http::Request<Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             let versions = req.uri().path().ends_with("/b2_list_file_versions");
             Box::pin(async move {
@@ -1227,13 +1231,13 @@ mod simulator_checks {
     #[derive(Debug)]
     struct RemovedAfterFailure(Simulator);
 
-    impl b2_sdk::transport::HttpTransport for RemovedAfterFailure {
+    impl backblaze::transport::HttpTransport for RemovedAfterFailure {
         fn execute(
             &self,
             req: http::Request<Bytes>,
-        ) -> b2_sdk::transport::BoxFuture<
+        ) -> backblaze::transport::BoxFuture<
             '_,
-            Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+            Result<http::Response<Bytes>, backblaze::transport::TransportError>,
         > {
             let final_list = req.uri().path().ends_with("/b2_list_buckets")
                 && self.0.calls().get("b2_list_buckets") == Some(&2);

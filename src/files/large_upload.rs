@@ -484,8 +484,8 @@ impl FilesClient {
     /// List uploaded parts of an unfinished large file.
     ///
     /// ```no_run
-    /// # async fn example(client: &b2_sdk::Client, id: &b2_sdk::types::FileId) -> Result<(), b2_sdk::Error> {
-    /// use b2_sdk::files::ListPartsOptions;
+    /// # async fn example(client: &backblaze::Client, id: &backblaze::types::FileId) -> Result<(), backblaze::Error> {
+    /// use backblaze::files::ListPartsOptions;
     /// use futures_util::TryStreamExt;
     /// let parts: Vec<_> = client.files().list_parts(id, Some(ListPartsOptions::default()))?.try_collect().await?;
     /// # Ok(()) }
@@ -540,8 +540,8 @@ impl FilesClient {
     /// List unfinished uploads, lazily fetching pages from B2.
     ///
     /// ```no_run
-    /// # async fn example(client: &b2_sdk::Client, bucket: &b2_sdk::types::BucketId) -> Result<(), b2_sdk::Error> {
-    /// use b2_sdk::files::ListUnfinishedOptions;
+    /// # async fn example(client: &backblaze::Client, bucket: &backblaze::types::BucketId) -> Result<(), backblaze::Error> {
+    /// use backblaze::files::ListUnfinishedOptions;
     /// use futures_util::TryStreamExt;
     /// let unfinished: Vec<_> = client.files().list_unfinished_large_files(bucket, Some(ListUnfinishedOptions::default()))?.try_collect().await?;
     /// # Ok(()) }
@@ -606,7 +606,7 @@ impl FilesClient {
     ///
     /// An upload error may supply an ID when automatic cleanup failed:
     /// ```no_run
-    /// # async fn example(client: &b2_sdk::Client, error: &b2_sdk::Error) -> Result<(), b2_sdk::Error> {
+    /// # async fn example(client: &backblaze::Client, error: &backblaze::Error) -> Result<(), backblaze::Error> {
     /// if let Some(id) = error.orphaned_file_id() {
     ///     client.files().cancel_large_file(id).await?;
     /// }

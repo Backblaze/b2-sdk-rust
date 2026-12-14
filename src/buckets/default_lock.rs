@@ -7,9 +7,9 @@
 //! `{"mode":null}`; its live behavior needs confirmation before release (issue #49).
 //!
 //! ```
-//! use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-//! use b2_sdk::buckets::default_lock::{DefaultRetention, RetentionPeriod, RetentionUpdate};
-//! use b2_sdk::types::RetentionMode;
+//! use backblaze::buckets::{BucketCreate, BucketUpdate};
+//! use backblaze::buckets::default_lock::{DefaultRetention, RetentionPeriod, RetentionUpdate};
+//! use backblaze::types::RetentionMode;
 //! // Create with Object Lock enabled; submit the retention in a later update.
 //! let create = BucketCreate { file_lock_enabled: Some(true), ..Default::default() };
 //! let retention = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(7))?;
@@ -20,7 +20,7 @@
 //! clear.default_retention = RetentionUpdate::Clear;
 //! assert!(DefaultRetention::new(RetentionMode::Compliance, RetentionPeriod::Years(0)).is_err());
 //! # let _ = (create, set, keep, clear);
-//! # Ok::<(), b2_sdk::Error>(())
+//! # Ok::<(), backblaze::Error>(())
 //! ```
 use crate::error::Error;
 use crate::types::RetentionMode;

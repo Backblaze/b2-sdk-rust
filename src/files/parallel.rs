@@ -78,8 +78,8 @@ impl ParallelDownloadOptions {
     /// The process panic hook may still run; forced cancellation delivers the terminal callback asynchronously.
     ///
     /// ```
-    /// # use b2_sdk::files::parallel::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::parallel::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ParallelDownloadOptions, callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static) {
     /// let options = options.with_progress(callback);
     /// # let _ = options;
@@ -95,8 +95,8 @@ impl ParallelDownloadOptions {
     /// Set the chunk size in bytes; zero is invalid.
     ///
     /// ```
-    /// # use b2_sdk::files::parallel::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::parallel::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ParallelDownloadOptions, size: u64) {
     /// let options = options.with_chunk_size(size);
     /// # let _ = options;
@@ -109,8 +109,8 @@ impl ParallelDownloadOptions {
     /// Set the maximum number of buffered or in-flight chunks (1 through 32).
     ///
     /// ```
-    /// # use b2_sdk::files::parallel::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::parallel::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ParallelDownloadOptions, value: usize) {
     /// let options = options.with_concurrency(value);
     /// # let _ = options;
@@ -123,8 +123,8 @@ impl ParallelDownloadOptions {
     /// Supply the customer-managed key required to read an SSE-C object.
     ///
     /// ```
-    /// # use b2_sdk::files::parallel::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::parallel::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ParallelDownloadOptions, key: SseCustomerKey) {
     /// let options = options.with_sse_customer_key(key);
     /// # let _ = options;

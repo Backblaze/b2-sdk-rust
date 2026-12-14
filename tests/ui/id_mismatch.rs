@@ -1,4 +1,4 @@
-use b2_sdk::types::{BucketId, BucketName, FileId};
+use backblaze::types::{BucketId, BucketName, FileId};
 
 fn takes_bucket_id(_: BucketId) {}
 

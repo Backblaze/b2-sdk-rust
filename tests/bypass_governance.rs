@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::files::delete::BypassGovernance;
-use b2_sdk::files::retention::{FileRetentionState, UpdateRetentionOptions};
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::FileId;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::delete::BypassGovernance;
+use backblaze::files::retention::{FileRetentionState, UpdateRetentionOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::FileId;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::{Value, json};

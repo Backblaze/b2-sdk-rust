@@ -105,8 +105,8 @@ fn scheme_relative_endpoint_redacts_userinfo_and_keeps_the_host() {
 
 mod migrated_debug_secrets_tests {
     #[cfg(feature = "unstable-data-plane")]
-    use b2_sdk::types::upload::UploadUrlResponse;
-    use b2_sdk::{Secret, types::auth::AuthorizeAccountResponse};
+    use backblaze::types::upload::UploadUrlResponse;
+    use backblaze::{Secret, types::auth::AuthorizeAccountResponse};
 
     fn redacted(value: &impl std::fmt::Debug, secret: &str) {
         for output in [format!("{value:?}"), format!("{value:#?}")] {
@@ -144,7 +144,7 @@ mod migrated_debug_secrets_tests {
 
     #[test]
     fn stored_session_debug_redacts_token() {
-        let value: b2_sdk::auth::store::StoredSession = serde_json::from_value(serde_json::json!({
+        let value: backblaze::auth::store::StoredSession = serde_json::from_value(serde_json::json!({
         "applicationKeyId":"key-id", "accountId":"account", "authorizationToken":"stored-token-canary",
         "apiUrl":"https://api.backblazeb2.com/?Authorization=stored-token-canary", "downloadUrl":"https://f000.backblazeb2.com/?Authorization=stored-token-canary",
         "s3ApiUrl":"https://s3.backblazeb2.com/?Authorization=stored-token-canary", "recommendedPartSize":5000000,
@@ -176,7 +176,7 @@ mod migrated_debug_secrets_tests {
             "transport/fixtures/authorize_account_master.json"
         ))
         .unwrap();
-        let session: b2_sdk::auth::StoredSession = serde_json::from_value(serde_json::json!({
+        let session: backblaze::auth::StoredSession = serde_json::from_value(serde_json::json!({
         "applicationKeyId":"key-id", "accountId":"account", "authorizationToken":"stored-token-canary",
         "apiUrl":"https://api.backblazeb2.com", "downloadUrl":"https://f000.backblazeb2.com",
         "s3ApiUrl":"https://s3.backblazeb2.com", "recommendedPartSize":5000000,
@@ -209,18 +209,20 @@ mod migrated_debug_secrets_tests {
             "relative/?token=path-token-canary",
             "/?token=path-token-canary",
         ] {
-            let error =
-                b2_sdk::transport::host::validate(url, b2_sdk::transport::host::HostPolicy::Strict)
-                    .unwrap_err();
+            let error = backblaze::transport::host::validate(
+                url,
+                backblaze::transport::host::HostPolicy::Strict,
+            )
+            .unwrap_err();
             assert!(!format!("{error:?} {error}").contains("path-token-canary"));
         }
     }
 
     #[test]
     fn rejected_host_errors_preserve_hostname() {
-        let error = b2_sdk::transport::host::validate(
+        let error = backblaze::transport::host::validate(
             "https://host-token-canary.invalid/path",
-            b2_sdk::transport::host::HostPolicy::Strict,
+            backblaze::transport::host::HostPolicy::Strict,
         )
         .unwrap_err();
         assert!(format!("{error:?} {error}").contains("host-token-canary.invalid"));
@@ -246,7 +248,7 @@ mod migrated_debug_secrets_tests {
     #[cfg(feature = "reqwest-backend")]
     #[tokio::test]
     async fn transport_errors_do_not_echo_credential_urls() {
-        use b2_sdk::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
@@ -266,9 +268,9 @@ mod migrated_debug_secrets_tests {
 
     #[test]
     fn rejected_port_errors_preserve_port() {
-        let error = b2_sdk::transport::host::validate(
+        let error = backblaze::transport::host::validate(
             "https://api.backblazeb2.com:54321/path",
-            b2_sdk::transport::HostPolicy::Strict,
+            backblaze::transport::HostPolicy::Strict,
         )
         .unwrap_err();
         assert!(format!("{error:?} {error}").contains("54321"));
@@ -289,7 +291,7 @@ mod migrated_debug_secrets_tests {
     #[cfg(feature = "reqwest-backend")]
     #[tokio::test]
     async fn ordinary_connection_failure_preserves_url() {
-        use b2_sdk::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
@@ -301,8 +303,8 @@ mod migrated_debug_secrets_tests {
             .unwrap_err();
         assert!(format!("{error:?} {error}").contains(&url));
         assert_eq!(
-            b2_sdk::Error::from(error).kind(),
-            b2_sdk::ErrorKind::Transport
+            backblaze::Error::from(error).kind(),
+            backblaze::ErrorKind::Transport
         );
     }
 
@@ -337,7 +339,7 @@ mod migrated_debug_secrets_tests {
             "https://key:credential-canary@api.backblazeb2.com/path",
         ] {
             let error =
-                b2_sdk::transport::host::validate(url, b2_sdk::transport::HostPolicy::Strict)
+                backblaze::transport::host::validate(url, backblaze::transport::HostPolicy::Strict)
                     .unwrap_err();
             let output = format!("{error:?} {error}");
             assert!(!output.contains("credential-canary"));
@@ -350,7 +352,7 @@ mod migrated_debug_secrets_tests {
 
     #[test]
     fn malformed_userinfo_delimiters_are_not_echoed() {
-        use b2_sdk::transport::host::{HostPolicy, validate};
+        use backblaze::transport::host::{HostPolicy, validate};
         for delimiter in ['/', '?', '#'] {
             let canary = format!("prefix{delimiter}suffix");
             let url = format!("https://key:{canary}@api.backblazeb2.com/endpoint");
@@ -362,7 +364,7 @@ mod migrated_debug_secrets_tests {
     #[cfg(feature = "reqwest-backend")]
     #[tokio::test]
     async fn truncated_signed_response_redacts_query_and_has_unknown_outcome() {
-        use b2_sdk::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
         use std::io::{Read, Write};
         use std::time::Duration;
 
@@ -392,8 +394,8 @@ mod migrated_debug_secrets_tests {
         assert!(output.contains(&format!("{address}/body")));
         assert!(!output.contains("body-canary"));
         assert_eq!(
-            b2_sdk::Error::from(error).kind(),
-            b2_sdk::ErrorKind::Timeout
+            backblaze::Error::from(error).kind(),
+            backblaze::ErrorKind::Timeout
         );
     }
 }

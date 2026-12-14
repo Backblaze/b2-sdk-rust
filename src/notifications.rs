@@ -9,7 +9,7 @@
 //!
 //! ```
 //! use std::io::{self, Read};
-//! use b2_sdk::notifications::MAX_WEBHOOK_BODY_SIZE;
+//! use backblaze::notifications::MAX_WEBHOOK_BODY_SIZE;
 //! fn read_capped(reader: impl Read) -> io::Result<Vec<u8>> {
 //!     let mut body = Vec::new();
 //!     reader.take((MAX_WEBHOOK_BODY_SIZE + 1) as u64).read_to_end(&mut body)?;

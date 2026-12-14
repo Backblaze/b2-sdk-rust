@@ -2,10 +2,10 @@
 //! Bucket CORS contracts over the public API and offline simulator.
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::buckets::cors::{CorsOperation, CorsRule};
-use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-use b2_sdk::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions, ErrorKind};
+use backblaze::buckets::cors::{CorsOperation, CorsRule};
+use backblaze::buckets::{BucketCreate, BucketUpdate};
+use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
+use backblaze::{Client, ClientOptions, ErrorKind};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::{Value, json};

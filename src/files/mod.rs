@@ -161,8 +161,8 @@ impl ListOptions {
     /// Restrict names to this prefix.
     ///
     /// ```
-    /// # use b2_sdk::files::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ListOptions, value: impl Into<String>) {
     /// let options = options.with_prefix(value);
     /// # let _ = options;
@@ -175,8 +175,8 @@ impl ListOptions {
     /// Group names into virtual folders using this delimiter.
     ///
     /// ```
-    /// # use b2_sdk::files::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ListOptions, value: impl Into<String>) {
     /// let options = options.with_delimiter(value);
     /// # let _ = options;
@@ -189,8 +189,8 @@ impl ListOptions {
     /// Request a maximum number of entries per page; zero is invalid and values above 10,000 are clamped.
     ///
     /// ```
-    /// # use b2_sdk::files::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: ListOptions, value: u32) {
     /// let options = options.with_page_size(value);
     /// # let _ = options;

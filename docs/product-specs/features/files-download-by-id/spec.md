@@ -85,7 +85,7 @@ sheet.
 
 `download_by_id` and `download_content` are two thin request builders feeding one `DownloadReader`
 constructor; the difference is only URL construction. SSE-C is an `Option<SseCustomerKey>` on the shared download
-options, set via `DownloadOptions::sse_customer_key`, with `SseCustomerKey` public at `b2_sdk::encryption::SseCustomerKey`; it owns base64 and MD5 header derivation. Errors flow through
+options, set via `DownloadOptions::sse_customer_key`, with `SseCustomerKey` public at `backblaze::encryption::SseCustomerKey`; it owns base64 and MD5 header derivation. Errors flow through
 `foundation/errors-retries`; the redaction helper is shared with the other file-ID-bearing endpoints.
 
 ## How each constraint in the intent is met

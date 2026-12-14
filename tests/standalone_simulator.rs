@@ -1,15 +1,15 @@
 //! Cross-check the SDK over HTTP against the standalone B2 simulator.
 #![cfg(all(feature = "reqwest-backend", feature = "unstable-data-plane"))]
 
-use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-use b2_sdk::files::{ListOptions, copy::CopyOptions, download::DownloadOptions};
-use b2_sdk::keys::CreateKeyOptions;
-use b2_sdk::transport::{
+use backblaze::buckets::{BucketCreate, BucketUpdate};
+use backblaze::files::{ListOptions, copy::CopyOptions, download::DownloadOptions};
+use backblaze::keys::CreateKeyOptions;
+use backblaze::transport::{
     BoxFuture, HostPolicy, HttpTransport, RequestBody, ReqwestTransport, ResponseBody,
     TransportError,
 };
-use b2_sdk::types::{BucketId, BucketName, Capability};
-use b2_sdk::{Client, ClientOptions, UploadOptions};
+use backblaze::types::{BucketId, BucketName, Capability};
+use backblaze::{Client, ClientOptions, UploadOptions};
 use bytes::Bytes;
 use futures_util::{FutureExt, TryStreamExt};
 use http::{Request, Response, Uri};
@@ -118,7 +118,7 @@ fn unique_name() -> String {
 struct Fixture {
     client: Client,
     buckets: Vec<BucketId>,
-    keys: Vec<b2_sdk::types::ApplicationKeyId>,
+    keys: Vec<backblaze::types::ApplicationKeyId>,
 }
 
 impl Fixture {
@@ -143,7 +143,7 @@ impl Fixture {
         bucket
     }
 
-    async fn create_key(&mut self, name: &str, options: CreateKeyOptions) -> b2_sdk::keys::Key {
+    async fn create_key(&mut self, name: &str, options: CreateKeyOptions) -> backblaze::keys::Key {
         let key = self.client.keys().create(name, options).await.unwrap().key;
         self.keys.push(key.application_key_id.clone());
         key
@@ -242,13 +242,15 @@ impl Fixture {
             .map_err(|error| format!("list_versions stream: {error}"))?;
         for entry in entries {
             let (id, name) = match entry {
-                b2_sdk::files::FileEntry::File(file) => (file.file_id, file.file_name),
-                b2_sdk::files::FileEntry::HideMarker(marker)
-                | b2_sdk::files::FileEntry::Started(marker) => (marker.file_id, marker.file_name),
+                backblaze::files::FileEntry::File(file) => (file.file_id, file.file_name),
+                backblaze::files::FileEntry::HideMarker(marker)
+                | backblaze::files::FileEntry::Started(marker) => {
+                    (marker.file_id, marker.file_name)
+                }
                 _ => continue,
             };
             if let Err(error) = files
-                .update_legal_hold(&id, &name, b2_sdk::types::LegalHold::Off)
+                .update_legal_hold(&id, &name, backblaze::types::LegalHold::Off)
                 .await
                 && error.b2_code() != Some("bucket_missing_file_lock")
             {
@@ -498,8 +500,8 @@ async fn repeat_hide_contract() {
 #[tokio::test]
 #[ignore = "requires a running standalone simulator (B2SIM_URL)"]
 async fn customer_encryption_and_legal_hold() {
-    use b2_sdk::encryption::SseCustomerKey;
-    use b2_sdk::types::LegalHold;
+    use backblaze::encryption::SseCustomerKey;
+    use backblaze::types::LegalHold;
 
     let client = client().await;
     let mut fixture = Fixture::new(client.clone());
@@ -527,8 +529,9 @@ async fn customer_encryption_and_legal_hold() {
                     )
                     .await
                     .unwrap();
-                let expected =
-                    b2_sdk::types::Encryption::SseC(b2_sdk::types::EncryptionAlgorithm::Aes256);
+                let expected = backblaze::types::Encryption::SseC(
+                    backblaze::types::EncryptionAlgorithm::Aes256,
+                );
                 assert_eq!(file.server_side_encryption.as_deref(), Some(&expected));
                 let stored = files.info_by_id(&file.file_id).await.unwrap();
                 assert_eq!(
@@ -649,13 +652,13 @@ struct HarnessTransport {
     calls: std::sync::Mutex<Vec<String>>,
 }
 
-impl b2_sdk::transport::HttpTransport for HarnessTransport {
+impl backblaze::transport::HttpTransport for HarnessTransport {
     fn execute(
         &self,
         request: http::Request<Bytes>,
-    ) -> b2_sdk::transport::BoxFuture<
+    ) -> backblaze::transport::BoxFuture<
         '_,
-        Result<http::Response<Bytes>, b2_sdk::transport::TransportError>,
+        Result<http::Response<Bytes>, backblaze::transport::TransportError>,
     > {
         let endpoint = request.uri().path().rsplit('/').next().unwrap();
         let mut calls = self.calls.lock().unwrap();
@@ -869,7 +872,7 @@ async fn rejects_advertised_download_destination() {
     let client = authorize_simulator("http://localhost:18080", backend.clone())
         .await
         .unwrap();
-    let id = b2_sdk::types::FileId::new("file").unwrap();
+    let id = backblaze::types::FileId::new("file").unwrap();
     let result = client
         .files()
         .download_by_id(&id, DownloadOptions::default())
@@ -879,7 +882,7 @@ async fn rejects_advertised_download_destination() {
             .err()
             .expect("accepted off-loopback downloadUrl")
             .kind(),
-        b2_sdk::ErrorKind::Transport
+        backblaze::ErrorKind::Transport
     );
     assert_eq!(*backend.calls.lock().unwrap(), ["b2_authorize_account"]);
 }
@@ -903,7 +906,7 @@ async fn rejects_advertised_upload_destination() {
             UploadOptions::default(),
         )
         .await;
-    assert_eq!(result.unwrap_err().kind(), b2_sdk::ErrorKind::Transport);
+    assert_eq!(result.unwrap_err().kind(), backblaze::ErrorKind::Transport);
     let calls = backend.calls.lock().unwrap();
     assert_eq!(calls[0], "b2_authorize_account");
     assert!(calls.contains(&"b2_get_upload_url".to_owned()));
@@ -925,7 +928,7 @@ async fn cleanup_key_failure_is_reported_and_retained() {
     let mut fixture = Fixture::new(client);
     fixture
         .keys
-        .push(b2_sdk::types::ApplicationKeyId::new("key").unwrap());
+        .push(backblaze::types::ApplicationKeyId::new("key").unwrap());
     let error = fixture
         .cleanup()
         .await

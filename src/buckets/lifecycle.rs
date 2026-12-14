@@ -6,8 +6,8 @@
 //! [B2 lifecycle reference](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules).
 //!
 //! ```
-//! use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-//! use b2_sdk::buckets::lifecycle::LifecycleRule;
+//! use backblaze::buckets::{BucketCreate, BucketUpdate};
+//! use backblaze::buckets::lifecycle::LifecycleRule;
 //! let rule = LifecycleRule::new("logs/").with_days_from_hiding_to_deleting(Some(7));
 //! let create = BucketCreate::default().with_lifecycle_rules(vec![rule]).unwrap();
 //! let keep = BucketUpdate::default();
@@ -45,8 +45,8 @@ impl LifecycleRule {
     /// Set days from upload to hiding; use `None` to omit the setting.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::lifecycle::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: LifecycleRule, days: Option<u32>) {
     /// let options = options.with_days_from_uploading_to_hiding(days);
     /// # let _ = options;
@@ -59,8 +59,8 @@ impl LifecycleRule {
     /// Set days from hiding to deletion; use `None` to omit the setting.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::lifecycle::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: LifecycleRule, days: Option<u32>) {
     /// let options = options.with_days_from_hiding_to_deleting(days);
     /// # let _ = options;
@@ -73,8 +73,8 @@ impl LifecycleRule {
     /// Set days from starting to canceling an unfinished large file.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::lifecycle::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: LifecycleRule, days: Option<u32>) {
     /// let options = options.with_days_from_starting_to_canceling(days);
     /// # let _ = options;
@@ -87,8 +87,8 @@ impl LifecycleRule {
     /// Change the prefix. An empty prefix matches every file in the bucket.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::lifecycle::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: LifecycleRule, prefix: impl Into<String>) {
     /// let options = options.with_prefix(prefix);
     /// # let _ = options;
@@ -105,7 +105,7 @@ impl LifecycleRule {
     /// Return the upload-to-hide interval.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::LifecycleRule;
+    /// # use backblaze::buckets::lifecycle::LifecycleRule;
     /// # fn inspect(value: &LifecycleRule) {
     /// let field = value.days_from_uploading_to_hiding();
     /// # let _ = field;
@@ -117,7 +117,7 @@ impl LifecycleRule {
     /// Return the hide-to-delete interval.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::LifecycleRule;
+    /// # use backblaze::buckets::lifecycle::LifecycleRule;
     /// # fn inspect(value: &LifecycleRule) {
     /// let field = value.days_from_hiding_to_deleting();
     /// # let _ = field;
@@ -129,7 +129,7 @@ impl LifecycleRule {
     /// Return the unfinished-large-file cancellation interval.
     ///
     /// ```
-    /// # use b2_sdk::buckets::lifecycle::LifecycleRule;
+    /// # use backblaze::buckets::lifecycle::LifecycleRule;
     /// # fn inspect(value: &LifecycleRule) {
     /// let field = value.days_from_starting_to_canceling();
     /// # let _ = field;

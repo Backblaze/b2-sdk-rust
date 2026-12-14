@@ -1,9 +1,9 @@
 #![cfg(all(feature = "simulator", feature = "unstable-data-plane"))]
 
-use b2_sdk::encryption::SseCustomerKey;
-use b2_sdk::files::download::DownloadOptions;
-use b2_sdk::transport::Simulator;
-use b2_sdk::{Client, ClientOptions, UploadOptions};
+use backblaze::encryption::SseCustomerKey;
+use backblaze::files::download::DownloadOptions;
+use backblaze::transport::Simulator;
+use backblaze::{Client, ClientOptions, UploadOptions};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use std::sync::Arc;
@@ -83,7 +83,7 @@ async fn simulator_sse_c_rejects_wrong_key_on_named_read() {
         )
         .await
         .unwrap();
-    let name = b2_sdk::types::BucketName::new("ssec-named-read").unwrap();
+    let name = backblaze::types::BucketName::new("ssec-named-read").unwrap();
     let opts = DownloadOptions::default().with_sse_customer_key(SseCustomerKey::new([8; 32]));
     let error = match client
         .files()
@@ -109,7 +109,7 @@ async fn simulator_sse_c_rejects_wrong_key_on_named_read() {
 
 #[tokio::test]
 async fn simulator_sse_c_rejects_mismatched_protocol_checksum() {
-    use b2_sdk::transport::HttpTransport;
+    use backblaze::transport::HttpTransport;
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     let sim = Simulator::new();
     let bucket = sim.seed("ssec-invalid-checksum");
@@ -139,7 +139,7 @@ async fn simulator_sse_c_rejects_mismatched_protocol_checksum() {
 
 #[tokio::test]
 async fn simulator_sse_c_multipart_parts_require_original_key() {
-    use b2_sdk::transport::HttpTransport;
+    use backblaze::transport::HttpTransport;
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use md5::{Digest, Md5};
     let sim = Simulator::new();
@@ -185,7 +185,7 @@ async fn simulator_sse_c_multipart_parts_require_original_key() {
 
 #[tokio::test]
 async fn reused_client_does_not_retain_sse_c_headers() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response};
     use std::sync::Mutex;
     #[derive(Debug)]
@@ -316,7 +316,7 @@ async fn keyed_head_by_id_and_name_requires_the_customer_key() {
         )
         .await
         .unwrap();
-    let bucket_name = b2_sdk::types::BucketName::new("ssec-keyed-head").unwrap();
+    let bucket_name = backblaze::types::BucketName::new("ssec-keyed-head").unwrap();
     let by_id = client
         .files()
         .head_by_id(&file.file_id, Some(SseCustomerKey::new([7; 32])))
@@ -357,7 +357,7 @@ async fn keyed_head_by_id_and_name_requires_the_customer_key() {
 
 #[tokio::test]
 async fn sse_c_wire_on_single_start_and_parts() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response};
     use std::sync::Mutex;
     const KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
@@ -473,7 +473,7 @@ fn response_parse_drops_echoed_customer_key() {
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     value["serverSideEncryption"] = serde_json::json!({"mode":"SSE-C", "algorithm":"AES256",
         "customerKey":"synthetic-customer-key-canary", "customerKeyMd5":"synthetic-fingerprint-canary"});
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(value).unwrap();
+    let info: backblaze::files::FileInfo = serde_json::from_value(value).unwrap();
     let debug = format!("{info:?}");
     assert!(!debug.contains("synthetic-customer-key-canary"));
     assert!(!debug.contains("synthetic-fingerprint-canary"));
@@ -481,7 +481,7 @@ fn response_parse_drops_echoed_customer_key() {
 
 #[tokio::test]
 async fn get_file_info_sends_no_ssec_but_keyed_head_does() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
     use http::{Method, Request, Response};
     use std::sync::Mutex;
     #[derive(Debug)]
@@ -522,7 +522,7 @@ async fn get_file_info_sends_no_ssec_but_keyed_head_does() {
         }
         fn execute_upload(
             &self,
-            req: Request<b2_sdk::transport::RequestBody>,
+            req: Request<backblaze::transport::RequestBody>,
         ) -> BoxFuture<'_, Result<Response<Bytes>, TransportError>> {
             self.sim.execute_upload(req)
         }

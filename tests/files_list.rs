@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
 //! File listing contracts using scripted transport responses.
-use b2_sdk::files::{FileEntry, ListOptions};
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::BucketId;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::{FileEntry, ListOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::BucketId;
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use http::{Request, Response};
@@ -298,7 +298,7 @@ async fn non_advancing_empty_page_errors() {
         .unwrap();
     futures_util::pin_mut!(stream);
     let error = stream.next().await.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     assert_eq!(mock.calls.lock().unwrap().len(), 2);
@@ -328,7 +328,7 @@ async fn non_advancing_nonempty_name_page_errors_without_repeating_entries() {
         .expect("listing must finish polling")
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     let calls = mock.calls.lock().unwrap();
@@ -368,7 +368,7 @@ async fn non_advancing_nonempty_version_page_errors_without_repeating_entries() 
         .expect("listing must finish polling")
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     let calls = mock.calls.lock().unwrap();
@@ -487,7 +487,7 @@ async fn cycle_of_three_file_cursors_returns_error() {
         assert!(stream.next().await.unwrap().is_ok());
     }
     let error = stream.next().await.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     assert_eq!(mock.calls.lock().unwrap().len(), 4);
@@ -513,7 +513,7 @@ async fn cycle_through_empty_file_pages_returns_error() {
         .await
         .unwrap();
     let error = result.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     assert_eq!(mock.calls.lock().unwrap().len(), 4);
@@ -544,6 +544,6 @@ async fn version_listing_distinguishes_same_name_with_different_ids() {
     assert!(stream.next().await.unwrap().is_ok());
     assert!(stream.next().await.unwrap().is_ok());
     let error = stream.next().await.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert_eq!(mock.calls.lock().unwrap().len(), 3);
 }

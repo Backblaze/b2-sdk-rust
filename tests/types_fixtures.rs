@@ -1,13 +1,13 @@
 mod common;
 
-use b2_sdk::types::auth::AuthorizeAccountResponse;
-use b2_sdk::types::bucket::ListBucketsResponse;
-use b2_sdk::types::error_body::ErrorBody;
+use backblaze::types::auth::AuthorizeAccountResponse;
+use backblaze::types::bucket::ListBucketsResponse;
+use backblaze::types::error_body::ErrorBody;
 #[cfg(feature = "unstable-data-plane")]
-use b2_sdk::types::file::{FileVersion, ListFileNamesResponse};
+use backblaze::types::file::{FileVersion, ListFileNamesResponse};
 #[cfg(feature = "unstable-data-plane")]
-use b2_sdk::types::upload::UploadUrlResponse;
-use b2_sdk::types::{BucketType, Capability, ContentSha1, Sha1Digest};
+use backblaze::types::upload::UploadUrlResponse;
+use backblaze::types::{BucketType, Capability, ContentSha1, Sha1Digest};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -260,7 +260,7 @@ fn r2_sha1_rejects_bad_input() {
     assert!(Sha1Digest::from_hex(&ok.to_uppercase()).is_err());
     assert!(matches!(
         Sha1Digest::from_hex(""),
-        Err(ref error) if error.kind() == b2_sdk::ErrorKind::Serialization
+        Err(ref error) if error.kind() == backblaze::ErrorKind::Serialization
     ));
 }
 

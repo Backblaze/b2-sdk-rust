@@ -102,7 +102,7 @@ impl Bucket {
     /// the captured identity. To restore a binding, obtain the bucket from the client again.
     ///
     /// ```no_run
-    /// # async fn example(client: &b2_sdk::Client) -> Result<(), Box<dyn std::error::Error>> {
+    /// # async fn example(client: &backblaze::Client) -> Result<(), Box<dyn std::error::Error>> {
     /// let bucket = client.buckets().get("photos").await?;
     /// let reference = bucket.bucket_ref().ok_or("bucket has no bound identity")?;
     /// let url = client.urls().auth_url(&reference, "image.png", std::time::Duration::from_secs(60), None).await?;

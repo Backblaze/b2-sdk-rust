@@ -1,4 +1,4 @@
-use b2_sdk::buckets::BucketUpdate;
+use backblaze::buckets::BucketUpdate;
 
 fn main() {
     let _ = BucketUpdate { ..Default::default() };

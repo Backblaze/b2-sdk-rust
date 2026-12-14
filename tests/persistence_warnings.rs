@@ -1,7 +1,7 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::auth::{SessionStore, SessionStoreError, StoredSession};
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::{Client, ClientOptions, PersistenceOperation};
+use backblaze::auth::{SessionStore, SessionStoreError, StoredSession};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::{Client, ClientOptions, PersistenceOperation};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::{
@@ -123,7 +123,7 @@ async fn run(clear: bool, save: bool) {
     for warning in &drained.warnings {
         let rendered = format!("{:?} {}", warning.error, warning.error);
         assert!(!rendered.contains("test-session-token"));
-        assert_eq!(warning.error.kind(), b2_sdk::ErrorKind::SessionStore);
+        assert_eq!(warning.error.kind(), backblaze::ErrorKind::SessionStore);
         let cause = std::error::Error::source(&warning.error)
             .and_then(|cause| cause.downcast_ref::<SessionStoreError>())
             .expect("the original store error is retained");
@@ -363,7 +363,7 @@ async fn panicking_store_is_a_nonfatal_warning() {
         assert_eq!(warnings.warnings[0].operation, phase);
         assert_eq!(
             warnings.warnings[0].error.kind(),
-            b2_sdk::ErrorKind::SessionStore
+            backblaze::ErrorKind::SessionStore
         );
     }
 }
@@ -371,7 +371,7 @@ async fn panicking_store_is_a_nonfatal_warning() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn repeated_refresh_failures_are_reported_after_each_drain() {
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::transport::{ScriptedFailure, Simulator};
     let sim = Simulator::new().with_failures(vec![
         ScriptedFailure::new("b2_list_buckets", 1, 401, "expired_auth_token", "expired"),
         ScriptedFailure::new("b2_list_buckets", 3, 401, "expired_auth_token", "expired"),

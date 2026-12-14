@@ -6,8 +6,8 @@
 //! [B2 CORS rule reference](https://www.backblaze.com/docs/cloud-storage-cross-origin-resource-sharing-rules).
 //!
 //! ```
-//! use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-//! use b2_sdk::buckets::cors::{CorsOperation, CorsRule};
+//! use backblaze::buckets::{BucketCreate, BucketUpdate};
+//! use backblaze::buckets::cors::{CorsOperation, CorsRule};
 //! let rule = CorsRule::new("web", vec!["https://example.com".into()],
 //!     vec![CorsOperation::DownloadByName, CorsOperation::Other("future_operation".into())], 60);
 //! let create = BucketCreate::default().with_cors_rules(vec![rule]).unwrap();
@@ -136,8 +136,8 @@ impl CorsRule {
     /// Set headers allowed in a preflight request.
     ///
     /// ```
-    /// # use b2_sdk::buckets::cors::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::cors::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CorsRule, headers: Vec<String>) {
     /// let options = options.with_allowed_headers(headers);
     /// # let _ = options;
@@ -150,8 +150,8 @@ impl CorsRule {
     /// Set response headers exposed to the browser.
     ///
     /// ```
-    /// # use b2_sdk::buckets::cors::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::buckets::cors::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CorsRule, headers: Vec<String>) {
     /// let options = options.with_expose_headers(headers);
     /// # let _ = options;
@@ -176,7 +176,7 @@ impl CorsRule {
     /// Return headers allowed in a preflight request.
     ///
     /// ```
-    /// # use b2_sdk::buckets::cors::CorsRule;
+    /// # use backblaze::buckets::cors::CorsRule;
     /// # fn inspect(value: &CorsRule) {
     /// let field = value.allowed_headers();
     /// # let _ = field;
@@ -188,7 +188,7 @@ impl CorsRule {
     /// Return response headers exposed to the browser.
     ///
     /// ```
-    /// # use b2_sdk::buckets::cors::CorsRule;
+    /// # use backblaze::buckets::cors::CorsRule;
     /// # fn inspect(value: &CorsRule) {
     /// let field = value.expose_headers();
     /// # let _ = field;

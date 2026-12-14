@@ -21,7 +21,7 @@ responses and the retry helpers for uploads and multipart finish. Generic retry 
 transport APIs are part of the foundation. Preview APIs may change before release:
 
 ```toml
-b2-sdk = { version = "0.0.0", features = ["unstable-data-plane"] }
+backblaze = { version = "0.0.0", features = ["unstable-data-plane"] }
 ```
 
 The crate is not yet published; use a local checkout while developing.

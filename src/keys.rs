@@ -42,8 +42,8 @@ impl CreateKeyOptionsBuilder {
     /// Restrict the key to one bucket.
     ///
     /// ```
-    /// # use b2_sdk::keys::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::keys::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CreateKeyOptionsBuilder, id: BucketId) {
     /// let options = options.with_bucket_id(id);
     /// # let _ = options;
@@ -56,8 +56,8 @@ impl CreateKeyOptionsBuilder {
     /// Restrict the key to explicit bucket IDs. Multi-bucket keys work only with the v4 Native API.
     ///
     /// ```
-    /// # use b2_sdk::keys::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::keys::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CreateKeyOptionsBuilder, ids: Vec<BucketId>) {
     /// let options = options.with_bucket_ids(ids);
     /// # let _ = options;
@@ -70,8 +70,8 @@ impl CreateKeyOptionsBuilder {
     /// Restrict the key to file names starting with a prefix.
     ///
     /// ```
-    /// # use b2_sdk::keys::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::keys::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CreateKeyOptionsBuilder, prefix: impl Into<String>) {
     /// let options = options.with_name_prefix(prefix);
     /// # let _ = options;
@@ -84,8 +84,8 @@ impl CreateKeyOptionsBuilder {
     /// Set a key lifetime; zero means no expiry.
     ///
     /// ```
-    /// # use b2_sdk::keys::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::keys::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CreateKeyOptionsBuilder, lifetime: Duration) {
     /// let options = options.with_lifetime(lifetime);
     /// # let _ = options;

@@ -1,11 +1,11 @@
-error[E0432]: unresolved imports `b2_sdk::files`, `b2_sdk::keys`, `b2_sdk::urls`
- --> tests/ui/unstable_data_plane.rs:1:22
+error[E0432]: unresolved imports `backblaze::files`, `backblaze::keys`, `backblaze::urls`
+ --> tests/ui/unstable_data_plane.rs:1:25
   |
-1 | use b2_sdk::{Client, files, keys, urls};
-  |                      ^^^^^  ^^^^  ^^^^ no `urls` in the root
-  |                      |      |
-  |                      |      no `keys` in the root
-  |                      no `files` in the root
+1 | use backblaze::{Client, files, keys, urls};
+  |                         ^^^^^  ^^^^  ^^^^ no `urls` in the root
+  |                         |      |
+  |                         |      no `keys` in the root
+  |                         no `files` in the root
   |
 note: found an item that was configured out
  --> src/lib.rs

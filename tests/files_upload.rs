@@ -1,9 +1,9 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Single-upload contracts through a scripted transport.
-use b2_sdk::files::upload::UploadOptions;
-use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
-use b2_sdk::types::BucketId;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::files::upload::UploadOptions;
+use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+use backblaze::types::BucketId;
+use backblaze::{Client, ClientOptions};
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
 use http::{Request, Response};
@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn legacy_reopen_signature_supports_multipart_retry() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::UploadBody;
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     #[derive(Clone)]
     struct LegacyBody(Bytes);
@@ -77,7 +77,7 @@ async fn legacy_reopen_signature_supports_multipart_retry() {
         .files()
         .download_by_id(
             &result.file_id,
-            b2_sdk::files::download::DownloadOptions::default(),
+            backblaze::files::download::DownloadOptions::default(),
         )
         .await
         .unwrap();
@@ -113,7 +113,7 @@ fn run_without_temp_space(test_name: &str) -> bool {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn replayable_oversized_chunk_uploads_without_temp_space() {
-    use b2_sdk::transport::Simulator;
+    use backblaze::transport::Simulator;
     if !run_without_temp_space("replayable_oversized_chunk_uploads_without_temp_space") {
         return;
     }
@@ -147,7 +147,7 @@ async fn replayable_oversized_chunk_uploads_without_temp_space() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn tiny_unknown_stream_uploads_without_temp_space() {
-    use b2_sdk::transport::Simulator;
+    use backblaze::transport::Simulator;
     if !run_without_temp_space("tiny_unknown_stream_uploads_without_temp_space") {
         return;
     }
@@ -163,7 +163,7 @@ async fn tiny_unknown_stream_uploads_without_temp_space() {
     )
     .await
     .unwrap();
-    let body = b2_sdk::UploadStream::new(futures_util::stream::once(async {
+    let body = backblaze::UploadStream::new(futures_util::stream::once(async {
         Ok(Bytes::from_static(b"hello"))
     }));
     let result = client
@@ -182,13 +182,13 @@ async fn tiny_unknown_stream_uploads_without_temp_space() {
 }
 
 #[cfg(feature = "simulator")]
-async fn assert_multipart_retry_at_nonzero_offset<B: b2_sdk::UploadBody>(
+async fn assert_multipart_retry_at_nonzero_offset<B: backblaze::UploadBody>(
     name: &str,
     body: B,
     expected: &[u8],
 ) {
-    use b2_sdk::files::download::DownloadOptions;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::transport::{ScriptedFailure, Simulator};
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_upload_part",
         2,
@@ -254,7 +254,7 @@ async fn upload_file_multipart_retry_reads_second_part_from_nonzero_offset() {
     let mut bytes = vec![7; 5_000_000];
     bytes.push(9);
     std::fs::write(&path, &bytes).unwrap();
-    let body = b2_sdk::files::upload::UploadFile::open(&path)
+    let body = backblaze::files::upload::UploadFile::open(&path)
         .await
         .unwrap();
     assert_multipart_retry_at_nonzero_offset("file-range-retry", body, &bytes).await;
@@ -263,9 +263,9 @@ async fn upload_file_multipart_retry_reads_second_part_from_nonzero_offset() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn range_read_error_is_stream_io_without_retry() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::files::upload::ReplayableSource;
-    use b2_sdk::transport::Simulator;
+    use backblaze::UploadBody;
+    use backblaze::files::upload::ReplayableSource;
+    use backblaze::transport::Simulator;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Debug)]
@@ -351,7 +351,7 @@ async fn range_read_error_is_stream_io_without_retry() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert_eq!(
         std::error::Error::source(&error).unwrap().to_string(),
         "range read failed"
@@ -366,9 +366,9 @@ async fn range_read_error_is_stream_io_without_retry() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn replayable_multipart_retry_reopens_source() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::files::upload::ReplayableSource;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::UploadBody;
+    use backblaze::files::upload::ReplayableSource;
+    use backblaze::transport::{ScriptedFailure, Simulator};
     #[derive(Clone)]
     struct ReplayBody(
         Arc<std::sync::atomic::AtomicUsize>,
@@ -459,8 +459,8 @@ async fn replayable_multipart_retry_reopens_source() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn single_pass_multipart_retry_uses_trailing_sha1() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::UploadBody;
+    use backblaze::transport::{ScriptedFailure, Simulator};
     #[derive(Debug)]
     struct AssertTrailing(Simulator);
     impl HttpTransport for AssertTrailing {
@@ -544,9 +544,9 @@ async fn single_pass_multipart_retry_uses_trailing_sha1() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn replayable_retry_reopen_failure_returns_error() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::files::upload::ReplayableSource;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::UploadBody;
+    use backblaze::files::upload::ReplayableSource;
+    use backblaze::transport::{ScriptedFailure, Simulator};
     #[derive(Clone)]
     struct FailsOnRetry(Arc<std::sync::atomic::AtomicUsize>);
     impl UploadBody for FailsOnRetry {
@@ -626,7 +626,7 @@ async fn replayable_retry_reopen_failure_returns_error() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert!(error.to_string().contains("reopening upload body failed"));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
 }
@@ -634,9 +634,9 @@ async fn replayable_retry_reopen_failure_returns_error() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn changed_replayable_range_fails_as_checksum_mismatch_without_retry() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::files::upload::ReplayableSource;
-    use b2_sdk::transport::Simulator;
+    use backblaze::UploadBody;
+    use backblaze::files::upload::ReplayableSource;
+    use backblaze::transport::Simulator;
     #[derive(Clone)]
     struct ChangedRange(Arc<std::sync::atomic::AtomicUsize>);
     impl UploadBody for ChangedRange {
@@ -701,7 +701,7 @@ async fn changed_replayable_range_fails_as_checksum_mismatch_without_retry() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(opens.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
 
@@ -831,7 +831,7 @@ async fn upload_small_file_returns_version() {
         .unwrap();
     assert_eq!(
         version.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(version.file_name, "dir/a b.txt");
     assert_eq!(version.content_length, 3);
@@ -841,8 +841,8 @@ async fn upload_small_file_returns_version() {
     );
     assert_eq!(
         version.content_sha1,
-        b2_sdk::types::ContentSha1::Digest(
-            b2_sdk::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
+        backblaze::types::ContentSha1::Digest(
+            backblaze::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
                 .unwrap()
         )
     );
@@ -904,7 +904,7 @@ async fn upload_rejects_endpoint_for_another_bucket_before_sending_body() {
     let error = upload()
         .await
         .expect_err("the SDK accepted an upload endpoint for a different bucket");
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(error.to_string().contains("upload endpoint bucket ID"));
     assert!(!error.is_retryable());
     for output in [error.to_string(), format!("{error:?}")] {
@@ -950,7 +950,7 @@ async fn upload_rejects_inconsistent_success_content_length() {
             )
             .await
             .expect_err("upload succeeded with a contradictory response content length");
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(error.to_string().contains("upload response content length"));
         assert!(!error.is_retryable());
         assert_eq!(*mock.upload_attempts.lock().unwrap(), 1);
@@ -961,7 +961,7 @@ async fn upload_rejects_inconsistent_success_content_length() {
 
 #[test]
 fn upload_endpoint_debug_redacts_the_upload_token() {
-    let response: b2_sdk::types::upload::UploadUrlResponse =
+    let response: backblaze::types::upload::UploadUrlResponse =
         serde_json::from_value(serde_json::json!({
             "bucketId":"4a48fe8875c6214145260818",
             "uploadUrl":"https://pod-000-1000-00.backblaze.com/upload/file",
@@ -973,7 +973,7 @@ fn upload_endpoint_debug_redacts_the_upload_token() {
 
 #[derive(Debug)]
 struct TwoChunkBody;
-impl b2_sdk::files::upload::UploadBody for TwoChunkBody {
+impl backblaze::files::upload::UploadBody for TwoChunkBody {
     fn len(&self) -> Option<u64> {
         Some(3)
     }
@@ -1011,7 +1011,7 @@ async fn upload_hex_digits_at_end_appends_sha1() {
         .unwrap();
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     let uploads = mock.uploads.lock().unwrap();
     let (_, headers, body) = &uploads[0];
@@ -1026,16 +1026,16 @@ async fn upload_hex_digits_at_end_appends_sha1() {
 #[tokio::test]
 async fn upload_with_supplied_checksum_ignores_empty_chunks_after_the_final_byte() {
     struct KnownChecksum;
-    impl b2_sdk::UploadBody for KnownChecksum {
+    impl backblaze::UploadBody for KnownChecksum {
         fn len(&self) -> Option<u64> {
             Some(3)
         }
         fn replayable(&self) -> bool {
             true
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
             Some(
-                b2_sdk::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
+                backblaze::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
                     .unwrap(),
             )
         }
@@ -1076,7 +1076,7 @@ async fn upload_with_supplied_checksum_ignores_empty_chunks_after_the_final_byte
 
 #[derive(Debug)]
 struct FailingBody;
-impl b2_sdk::files::upload::UploadBody for FailingBody {
+impl backblaze::files::upload::UploadBody for FailingBody {
     fn len(&self) -> Option<u64> {
         Some(3)
     }
@@ -1108,7 +1108,7 @@ async fn upload_body_read_error_surfaces_cause_without_retry() {
         .upload(&bucket, "file", FailingBody, UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert_eq!(
         error.source().unwrap().to_string(),
         "injected source read failure"
@@ -1182,14 +1182,14 @@ async fn upload_without_explicit_security_rejects_oversized_info() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(mock.api.lock().unwrap().is_empty());
     assert_eq!(*mock.upload_attempts.lock().unwrap(), 0);
 }
 
 #[tokio::test]
 async fn upload_validates_encoded_info_limits_before_network() {
-    use b2_sdk::encryption::SseCustomerKey;
+    use backblaze::encryption::SseCustomerKey;
     let mock = Arc::new(UploadMock::default());
     let client = Client::new(
         "id",
@@ -1218,7 +1218,7 @@ async fn upload_validates_encoded_info_limits_before_network() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert_eq!(mock.api.lock().unwrap().len(), api_before);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), before);
@@ -1243,7 +1243,7 @@ async fn upload_validates_encoded_info_limits_before_network() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert_eq!(mock.api.lock().unwrap().len(), api_before);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), after_valid);
@@ -1270,7 +1270,7 @@ async fn upload_validates_encoded_info_limits_before_network() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::InvalidConfig
+        backblaze::ErrorKind::InvalidConfig
     );
     assert_eq!(before + 1, after_valid);
     assert_eq!(after_valid + 1, after_ten);
@@ -1307,7 +1307,7 @@ async fn upload_percent_encodes_metadata_values() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn upload_through_simulator_stores_body_and_info() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("upload-test");
     let client = Client::new(
         "id",
@@ -1343,7 +1343,7 @@ async fn upload_file_source_reopens_and_streams_with_trailing_sha1() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("source");
     std::fs::write(&path, b"abc").unwrap();
-    let body = b2_sdk::files::upload::UploadFile::open(&path)
+    let body = backblaze::files::upload::UploadFile::open(&path)
         .await
         .unwrap();
     let mock = Arc::new(UploadMock::default());
@@ -1468,7 +1468,7 @@ async fn upload_token_conflict_renews_and_checksum_error_does_not() {
         } else {
             assert_eq!(
                 result.unwrap_err().kind(),
-                b2_sdk::ErrorKind::ChecksumMismatch
+                backblaze::ErrorKind::ChecksumMismatch
             );
             assert_eq!(mock.api.lock().unwrap().len(), 1);
         }
@@ -1564,7 +1564,7 @@ async fn upload_transport_error_does_not_expose_token() {
 
 #[test]
 fn upload_endpoint_debug_hides_query_credentials_and_preserves_path() {
-    let response: b2_sdk::types::upload::UploadUrlResponse =
+    let response: backblaze::types::upload::UploadUrlResponse =
         serde_json::from_value(serde_json::json!({
             "bucketId":"4a48fe8875c6214145260818",
             "uploadUrl":"https://pod-000-1000-00.backblaze.com/upload?Authorization=url-secret-canary",
@@ -1594,7 +1594,7 @@ async fn upload_rejects_lookalike_host_before_sending_token() {
         .upload(&bucket, "file", Bytes::new(), UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidUrlHost);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidUrlHost);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), 0);
 }
 
@@ -1647,7 +1647,7 @@ async fn upload_drop_discards_the_inflight_url_and_future_is_send() {
 }
 
 struct SinglePass;
-impl b2_sdk::files::upload::UploadBody for SinglePass {
+impl backblaze::files::upload::UploadBody for SinglePass {
     fn len(&self) -> Option<u64> {
         Some(1)
     }
@@ -1682,11 +1682,11 @@ async fn upload_non_replayable_fails_once_even_on_retryable_status() {
         .upload(&bucket, "file", SinglePass, UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::NonReplayableUpload);
+    assert_eq!(error.kind(), backblaze::ErrorKind::NonReplayableUpload);
     assert_eq!(error.status(), Some(503));
     assert!(!error.is_retryable());
     let source = std::error::Error::source(&error)
-        .and_then(|cause| cause.downcast_ref::<b2_sdk::Error>())
+        .and_then(|cause| cause.downcast_ref::<backblaze::Error>())
         .expect("original failure retained");
     assert_eq!(source.status(), Some(503));
     assert!(source.is_retryable());
@@ -1698,21 +1698,21 @@ async fn upload_non_replayable_fails_once_even_on_retryable_status() {
 #[tokio::test]
 async fn upload_above_recommended_threshold_starts_large_file() {
     struct TooShortLarge;
-    impl b2_sdk::files::upload::UploadBody for TooShortLarge {
+    impl backblaze::files::upload::UploadBody for TooShortLarge {
         fn len(&self) -> Option<u64> {
             Some(100_000_001)
         }
         fn replayable(&self) -> bool {
             true
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
-            Some(b2_sdk::types::Sha1Digest([0; 20]))
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
+            Some(backblaze::types::Sha1Digest([0; 20]))
         }
         fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>> {
             Box::pin(async { Ok(Box::pin(futures_util::stream::empty()) as RequestBody) })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("large-dispatch-test");
     let client = Client::new(
         "id",
@@ -1735,7 +1735,7 @@ async fn upload_above_recommended_threshold_starts_large_file() {
 
 #[cfg(feature = "simulator")]
 #[derive(Debug)]
-struct SmallPartSimulator(b2_sdk::transport::Simulator);
+struct SmallPartSimulator(backblaze::transport::Simulator);
 #[cfg(feature = "simulator")]
 impl HttpTransport for SmallPartSimulator {
     fn execute(
@@ -1765,7 +1765,7 @@ impl HttpTransport for SmallPartSimulator {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn upload_above_threshold_finishes_two_parts_in_order() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("large-upload-test");
     let transport = Arc::new(SmallPartSimulator(sim.clone()));
     let client = Client::new(
@@ -1780,7 +1780,8 @@ async fn upload_above_threshold_finishes_two_parts_in_order() {
     .unwrap();
     let body = Bytes::from(vec![42u8; 5_000_001]);
     let expected_sha1 =
-        b2_sdk::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&body).into()).to_string();
+        backblaze::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&body).into())
+            .to_string();
     let result = client
         .files()
         .upload(
@@ -1811,7 +1812,7 @@ async fn upload_above_threshold_finishes_two_parts_in_order() {
 #[tokio::test]
 async fn multipart_rejects_a_source_that_changes_after_hashing() {
     struct ChangingBody(std::sync::atomic::AtomicUsize);
-    impl b2_sdk::files::upload::UploadBody for ChangingBody {
+    impl backblaze::files::upload::UploadBody for ChangingBody {
         fn len(&self) -> Option<u64> {
             Some(5_000_001)
         }
@@ -1827,7 +1828,7 @@ async fn multipart_rejects_a_source_that_changes_after_hashing() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("changing-upload-test");
     let client = Client::new(
         "id",
@@ -1849,7 +1850,7 @@ async fn multipart_rejects_a_source_that_changes_after_hashing() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
     assert_eq!(
         sim.calls().get("b2_cancel_large_file"),
@@ -1891,7 +1892,7 @@ async fn upload_percent_encodes_metadata_names() {
 #[tokio::test]
 async fn unknown_length_stream_dispatches_single_and_multipart_at_threshold() {
     struct Unknown(Bytes);
-    impl b2_sdk::files::upload::UploadBody for Unknown {
+    impl backblaze::files::upload::UploadBody for Unknown {
         fn len(&self) -> Option<u64> {
             None
         }
@@ -1906,7 +1907,7 @@ async fn unknown_length_stream_dispatches_single_and_multipart_at_threshold() {
         }
     }
     for (size, large) in [(3, false), (5_000_000, false), (5_000_001, true)] {
-        let sim = b2_sdk::transport::Simulator::new();
+        let sim = backblaze::transport::Simulator::new();
         let bucket = sim.seed("unknown-upload-test");
         let client = Client::new(
             "id",
@@ -1946,7 +1947,7 @@ async fn unknown_length_single_upload_validates_digest_before_sending() {
     use sha1::{Digest, Sha1};
 
     for size in [3, 5_000_000] {
-        let sim = b2_sdk::transport::Simulator::new();
+        let sim = backblaze::transport::Simulator::new();
         let bucket = sim.seed("unknown-single-checksum");
         let client = Client::new(
             "id",
@@ -1959,22 +1960,24 @@ async fn unknown_length_single_upload_validates_digest_before_sending() {
         .await
         .unwrap();
         let bytes = Bytes::from(vec![42; size]);
-        let stream = || b2_sdk::UploadStream::new(futures_util::stream::iter([Ok(bytes.clone())]));
+        let stream =
+            || backblaze::UploadStream::new(futures_util::stream::iter([Ok(bytes.clone())]));
         let error = client
             .files()
             .upload(
                 &bucket,
                 "invalid-checksum",
                 stream(),
-                UploadOptions::default().with_whole_file_sha1(b2_sdk::types::Sha1Digest([0; 20])),
+                UploadOptions::default()
+                    .with_whole_file_sha1(backblaze::types::Sha1Digest([0; 20])),
             )
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+        assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
         assert_eq!(sim.calls().get("b2_get_upload_url"), None);
         assert_eq!(sim.calls().get("b2_start_large_file"), None);
 
-        let digest = b2_sdk::types::Sha1Digest(Sha1::digest(&bytes).into());
+        let digest = backblaze::types::Sha1Digest(Sha1::digest(&bytes).into());
         let result = client
             .files()
             .upload(
@@ -1988,7 +1991,7 @@ async fn unknown_length_single_upload_validates_digest_before_sending() {
         assert_eq!(result.content_length, size as u64);
         assert_eq!(
             result.whole_file_verification(),
-            b2_sdk::UploadVerification::Verified
+            backblaze::UploadVerification::Verified
         );
         assert_eq!(sim.calls().get("b2_upload_file"), Some(&1));
         assert_eq!(sim.calls().get("b2_start_large_file"), None);
@@ -2023,7 +2026,7 @@ async fn upload_401_renews_upload_token_without_reauthorizing() {
 #[tokio::test]
 async fn unknown_stream_read_failure_after_first_part_cancels() {
     struct BrokenAfterPart;
-    impl b2_sdk::files::upload::UploadBody for BrokenAfterPart {
+    impl backblaze::files::upload::UploadBody for BrokenAfterPart {
         fn len(&self) -> Option<u64> {
             None
         }
@@ -2040,7 +2043,7 @@ async fn unknown_stream_read_failure_after_first_part_cancels() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unknown-failure-test");
     let client = Client::new(
         "id",
@@ -2062,7 +2065,7 @@ async fn unknown_stream_read_failure_after_first_part_cancels() {
         )
         .await
         .unwrap_err();
-    assert_eq!(result.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(result.kind(), backblaze::ErrorKind::StreamIo);
     assert!(!result.to_string().contains("unfinished file ID"));
     assert!(!result.to_string().contains("cleanup failed"));
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&1));
@@ -2110,7 +2113,7 @@ impl HttpTransport for PoisonedPartEndpoint {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn multipart_rejects_lookalike_part_host_before_sending_token() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("part-host-test");
     let client = Client::new(
         "id",
@@ -2133,7 +2136,7 @@ async fn multipart_rejects_lookalike_part_host_before_sending_token() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidUrlHost);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidUrlHost);
     assert_eq!(sim.calls().get("b2_upload_part"), None);
     assert_eq!(
         sim.calls().get("b2_cancel_large_file"),
@@ -2147,21 +2150,21 @@ async fn multipart_rejects_lookalike_part_host_before_sending_token() {
 #[tokio::test]
 async fn large_upload_rejects_size_and_part_count_before_network() {
     struct Virtual(u64);
-    impl b2_sdk::files::upload::UploadBody for Virtual {
+    impl backblaze::files::upload::UploadBody for Virtual {
         fn len(&self) -> Option<u64> {
             Some(self.0)
         }
         fn replayable(&self) -> bool {
             true
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
-            Some(b2_sdk::types::Sha1Digest([0; 20]))
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
+            Some(backblaze::types::Sha1Digest([0; 20]))
         }
         fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>> {
             panic!("invalid sizes must be rejected before opening")
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("large-limits-test");
     let client = Client::new(
         "id",
@@ -2180,7 +2183,7 @@ async fn large_upload_rejects_size_and_part_count_before_network() {
             .upload(&bucket, "large", Virtual(length), UploadOptions::default())
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
         if length == 50_000_000_001 {
             assert!(
                 error.to_string().contains("5000001"),
@@ -2194,15 +2197,15 @@ async fn large_upload_rejects_size_and_part_count_before_network() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_stream_preserves_caller_supplied_sha1() {
-    struct KnownChecksum(Bytes, b2_sdk::types::Sha1Digest);
-    impl b2_sdk::files::upload::UploadBody for KnownChecksum {
+    struct KnownChecksum(Bytes, backblaze::types::Sha1Digest);
+    impl backblaze::files::upload::UploadBody for KnownChecksum {
         fn len(&self) -> Option<u64> {
             None
         }
         fn replayable(&self) -> bool {
             false
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
             Some(self.1)
         }
         fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>> {
@@ -2212,7 +2215,7 @@ async fn unknown_stream_preserves_caller_supplied_sha1() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("known-hash-stream");
     let client = Client::new(
         "id",
@@ -2225,7 +2228,7 @@ async fn unknown_stream_preserves_caller_supplied_sha1() {
     .await
     .unwrap();
     let bytes = Bytes::from(vec![4; 5_000_001]);
-    let digest = b2_sdk::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&bytes).into());
+    let digest = backblaze::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&bytes).into());
     let version = client
         .files()
         .upload(
@@ -2241,7 +2244,7 @@ async fn unknown_stream_preserves_caller_supplied_sha1() {
         Some(&digest.to_string())
     );
     let before = sim.calls();
-    let incorrect = b2_sdk::types::Sha1Digest([0; 20]);
+    let incorrect = backblaze::types::Sha1Digest([0; 20]);
     let error = client
         .files()
         .upload(
@@ -2252,7 +2255,7 @@ async fn unknown_stream_preserves_caller_supplied_sha1() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(
         sim.calls().get("b2_finish_large_file"),
         before.get("b2_finish_large_file")
@@ -2291,7 +2294,7 @@ impl HttpTransport for CaptureLargeStart {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn large_start_preserves_json_name_and_metadata_without_percent_encoding() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let mock = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim),
         starts: Mutex::new(Vec::new()),
@@ -2310,7 +2313,7 @@ async fn large_start_preserves_json_name_and_metadata_without_percent_encoding()
         .buckets()
         .create(
             "json-encoding-test",
-            b2_sdk::buckets::BucketCreate {
+            backblaze::buckets::BucketCreate {
                 file_lock_enabled: Some(true),
                 ..Default::default()
             },
@@ -2328,9 +2331,9 @@ async fn large_start_preserves_json_name_and_metadata_without_percent_encoding()
             Bytes::from(vec![5; 5_000_001]),
             UploadOptions::default()
                 .with_file_info("label / 雪", "a % b")
-                .with_legal_hold(b2_sdk::types::LegalHold::On)
-                .with_retention(b2_sdk::files::retention::FileRetention::new(
-                    b2_sdk::types::RetentionMode::Governance,
+                .with_legal_hold(backblaze::types::LegalHold::On)
+                .with_retention(backblaze::files::retention::FileRetention::new(
+                    backblaze::types::RetentionMode::Governance,
                     std::time::UNIX_EPOCH + std::time::Duration::from_secs(2_000_000_000),
                 )),
         )
@@ -2338,12 +2341,12 @@ async fn large_start_preserves_json_name_and_metadata_without_percent_encoding()
         .unwrap();
     assert_eq!(result.file_name, name);
     assert!(
-        matches!(result.retention_state().unwrap(), Some(b2_sdk::files::retention::FileRetentionState::Set(value)) if value.mode == b2_sdk::types::RetentionMode::Governance)
+        matches!(result.retention_state().unwrap(), Some(backblaze::files::retention::FileRetentionState::Set(value)) if value.mode == backblaze::types::RetentionMode::Governance)
     );
     assert_eq!(
         result.legal_hold_state().unwrap(),
-        Some(b2_sdk::files::legal_hold::LegalHoldState::Known(
-            b2_sdk::types::LegalHold::On
+        Some(backblaze::files::legal_hold::LegalHoldState::Known(
+            backblaze::types::LegalHold::On
         ))
     );
     let starts = mock.starts.lock().unwrap();
@@ -2398,7 +2401,7 @@ async fn upload_object_lock_uses_reduced_metadata_limit_and_headers() {
     .await
     .unwrap();
     let bucket = BucketId::new("4a48fe8875c6214145260818").unwrap();
-    let options = UploadOptions::default().with_legal_hold(b2_sdk::types::LegalHold::On);
+    let options = UploadOptions::default().with_legal_hold(backblaze::types::LegalHold::On);
     client
         .files()
         .upload(&bucket, "x", Bytes::new(), options.clone())
@@ -2420,15 +2423,15 @@ async fn upload_object_lock_uses_reduced_metadata_limit_and_headers() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert_eq!(mock.api.lock().unwrap().len(), before);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), attempts);
 }
 
 #[tokio::test]
 async fn upload_retention_sends_paired_headers_and_rejects_unknown_mode() {
-    use b2_sdk::files::retention::FileRetention;
-    use b2_sdk::types::RetentionMode;
+    use backblaze::files::retention::FileRetention;
+    use backblaze::types::RetentionMode;
     use std::time::{Duration, UNIX_EPOCH};
     let mock = Arc::new(UploadMock::default());
     let client = Client::new(
@@ -2476,7 +2479,7 @@ async fn upload_retention_sends_paired_headers_and_rejects_unknown_mode() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert_eq!(mock.api.lock().unwrap().len(), before);
 }
 
@@ -2526,7 +2529,7 @@ async fn upload_redacts_secrets_echoed_in_error_code_and_request_id() {
         let bucket = BucketId::new("4a48fe8875c6214145260818").unwrap();
         let options = if key {
             UploadOptions::default()
-                .with_customer_key(b2_sdk::encryption::SseCustomerKey::new([42; 32]))
+                .with_customer_key(backblaze::encryption::SseCustomerKey::new([42; 32]))
         } else {
             UploadOptions::default()
         };
@@ -2546,7 +2549,7 @@ async fn upload_redacts_secrets_echoed_in_error_code_and_request_id() {
 async fn large_start_retry_exhaustion_preserves_safe_b2_code() {
     let failures = (1..=5)
         .map(|nth| {
-            b2_sdk::transport::ScriptedFailure::new(
+            backblaze::transport::ScriptedFailure::new(
                 "b2_start_large_file",
                 nth,
                 503,
@@ -2555,7 +2558,7 @@ async fn large_start_retry_exhaustion_preserves_safe_b2_code() {
             )
         })
         .collect();
-    let sim = b2_sdk::transport::Simulator::new().with_failures(failures);
+    let sim = backblaze::transport::Simulator::new().with_failures(failures);
     let bucket = sim.seed("large-start-error");
     let client = Client::new(
         "id",
@@ -2589,7 +2592,7 @@ async fn large_start_retry_exhaustion_redacts_echoed_customer_key() {
     let canary = STANDARD.encode([42u8; 32]);
     let failures = (1..=5)
         .map(|nth| {
-            b2_sdk::transport::ScriptedFailure::new(
+            backblaze::transport::ScriptedFailure::new(
                 "b2_start_large_file",
                 nth,
                 503,
@@ -2598,7 +2601,7 @@ async fn large_start_retry_exhaustion_redacts_echoed_customer_key() {
             )
         })
         .collect();
-    let sim = b2_sdk::transport::Simulator::new().with_failures(failures);
+    let sim = backblaze::transport::Simulator::new().with_failures(failures);
     let bucket = sim.seed("large-start-secret");
     let client = Client::new(
         "id",
@@ -2611,7 +2614,7 @@ async fn large_start_retry_exhaustion_redacts_echoed_customer_key() {
     .await
     .unwrap();
     let options = UploadOptions::default()
-        .with_customer_key(b2_sdk::encryption::SseCustomerKey::new([42; 32]));
+        .with_customer_key(backblaze::encryption::SseCustomerKey::new([42; 32]));
     let error = client
         .files()
         .upload(&bucket, "large", Bytes::from(vec![7; 5_000_001]), options)
@@ -2642,7 +2645,7 @@ async fn upload_sha1_hyphenated_mismatch_is_classified() {
         .upload(&bucket, "file", Bytes::new(), UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), 1);
 }
 
@@ -2678,7 +2681,7 @@ async fn upload_does_not_accept_success_before_body_is_read() {
         .upload(&bucket, "file", TwoChunkBody, UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
 
     let error = client
         .files()
@@ -2690,7 +2693,7 @@ async fn upload_does_not_accept_success_before_body_is_read() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert!(error.to_string().contains("before the body was consumed"));
 }
 
@@ -2715,7 +2718,7 @@ impl HttpTransport for EarlyPart {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn multipart_does_not_accept_success_before_part_is_read() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("early-part");
     let client = Client::new(
         "id",
@@ -2737,7 +2740,7 @@ async fn multipart_does_not_accept_success_before_part_is_read() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
 }
@@ -2746,7 +2749,7 @@ async fn multipart_does_not_accept_success_before_part_is_read() {
 #[tokio::test]
 async fn unknown_stream_rejects_unverified_reserved_sha1_metadata() {
     struct Unknown(Bytes);
-    impl b2_sdk::files::upload::UploadBody for Unknown {
+    impl backblaze::files::upload::UploadBody for Unknown {
         fn len(&self) -> Option<u64> {
             None
         }
@@ -2760,7 +2763,7 @@ async fn unknown_stream_rejects_unverified_reserved_sha1_metadata() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unverified-sha1");
     let client = Client::new(
         "id",
@@ -2786,7 +2789,7 @@ async fn unknown_stream_rejects_unverified_reserved_sha1_metadata() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert_eq!(sim.calls(), before);
 }
 
@@ -2826,7 +2829,7 @@ fn upload_spec_and_api_docs_describe_unknown_stream_delegation() {
 #[tokio::test]
 async fn upload_known_length_threshold_boundary() {
     for (size, large) in [(5_000_000, false), (5_000_001, true)] {
-        let sim = b2_sdk::transport::Simulator::new();
+        let sim = backblaze::transport::Simulator::new();
         let bucket = sim.seed("known-threshold-test");
         let client = Client::new(
             "id",
@@ -2858,7 +2861,7 @@ async fn upload_known_length_threshold_boundary() {
 #[tokio::test]
 async fn unknown_stream_accepts_whole_checksum_in_upload_options() {
     struct Unknown(Bytes);
-    impl b2_sdk::files::upload::UploadBody for Unknown {
+    impl backblaze::files::upload::UploadBody for Unknown {
         fn len(&self) -> Option<u64> {
             None
         }
@@ -2872,7 +2875,7 @@ async fn unknown_stream_accepts_whole_checksum_in_upload_options() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("checksum-options");
     let client = Client::new(
         "id",
@@ -2885,7 +2888,7 @@ async fn unknown_stream_accepts_whole_checksum_in_upload_options() {
     .await
     .unwrap();
     let bytes = Bytes::from(vec![4; 5_000_001]);
-    let digest = b2_sdk::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&bytes).into());
+    let digest = backblaze::types::Sha1Digest(<sha1::Sha1 as sha1::Digest>::digest(&bytes).into());
     let version = client
         .files()
         .upload(
@@ -2900,7 +2903,7 @@ async fn unknown_stream_accepts_whole_checksum_in_upload_options() {
         version.file_info.get("large_file_sha1"),
         Some(&digest.to_string())
     );
-    let bad = b2_sdk::types::Sha1Digest([0; 20]);
+    let bad = backblaze::types::Sha1Digest([0; 20]);
     let error = client
         .files()
         .upload(
@@ -2911,7 +2914,7 @@ async fn unknown_stream_accepts_whole_checksum_in_upload_options() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
 }
 
@@ -2932,11 +2935,11 @@ async fn upload_option_checksum_mismatch_is_not_retried() {
             &bucket,
             "file",
             TwoChunkBody,
-            UploadOptions::default().with_whole_file_sha1(b2_sdk::types::Sha1Digest([0; 20])),
+            UploadOptions::default().with_whole_file_sha1(backblaze::types::Sha1Digest([0; 20])),
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(*mock.upload_attempts.lock().unwrap(), 1);
 }
 
@@ -2988,7 +2991,7 @@ async fn malformed_sha1_header_is_api_error_not_checksum_mismatch() {
         .upload(&bucket, "file", Bytes::new(), UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Api);
     assert_eq!(error.status(), Some(400));
     assert_eq!(error.b2_code(), Some("bad_request"));
     assert_eq!(*mock.upload_attempts.lock().unwrap(), 1);
@@ -2997,8 +3000,8 @@ async fn malformed_sha1_header_is_api_error_not_checksum_mismatch() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn start_large_sha1_mention_remains_api_error() {
-    let sim = b2_sdk::transport::Simulator::new().with_failures(vec![
-        b2_sdk::transport::ScriptedFailure::new(
+    let sim = backblaze::transport::Simulator::new().with_failures(vec![
+        backblaze::transport::ScriptedFailure::new(
             "b2_start_large_file",
             1,
             400,
@@ -3027,7 +3030,7 @@ async fn start_large_sha1_mention_remains_api_error() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Api);
     assert_eq!(error.status(), Some(400));
 }
 
@@ -3035,7 +3038,7 @@ async fn start_large_sha1_mention_remains_api_error() {
 #[tokio::test]
 async fn known_nonreplayable_large_source_uploads_without_inventing_checksum() {
     struct Once(Bytes, std::sync::atomic::AtomicUsize);
-    impl b2_sdk::files::upload::UploadBody for Once {
+    impl backblaze::files::upload::UploadBody for Once {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3054,7 +3057,7 @@ async fn known_nonreplayable_large_source_uploads_without_inventing_checksum() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("nonreplayable-large");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3088,7 +3091,7 @@ async fn known_nonreplayable_large_source_uploads_without_inventing_checksum() {
     );
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&2));
 }
@@ -3141,7 +3144,7 @@ fn single_pass_multipart_docs_explain_retry_and_memory_contract() {
 async fn replayable_multipart_hashes_before_start_and_reports_verified() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct Replayable(Bytes, Arc<AtomicUsize>);
-    impl b2_sdk::files::upload::UploadBody for Replayable {
+    impl backblaze::files::upload::UploadBody for Replayable {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3156,7 +3159,7 @@ async fn replayable_multipart_hashes_before_start_and_reports_verified() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-replayable");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3174,7 +3177,7 @@ async fn replayable_multipart_hashes_before_start_and_reports_verified() {
     .unwrap();
     let bytes = Bytes::from(vec![17; 5_000_001]);
     let expected =
-        b2_sdk::types::Sha1Digest::from_hex("2737f38f1bfbf27a05d37aacb499d5d2fbbd501a").unwrap();
+        backblaze::types::Sha1Digest::from_hex("2737f38f1bfbf27a05d37aacb499d5d2fbbd501a").unwrap();
     let opens = Arc::new(AtomicUsize::new(0));
     let result = client
         .files()
@@ -3193,7 +3196,7 @@ async fn replayable_multipart_hashes_before_start_and_reports_verified() {
     );
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(sim.calls().get("b2_finish_large_file"), Some(&1));
 }
@@ -3203,7 +3206,7 @@ async fn replayable_multipart_hashes_before_start_and_reports_verified() {
 async fn supplied_single_pass_checksum_is_sent_and_verified_without_reopening() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct Once(Bytes, Arc<AtomicUsize>);
-    impl b2_sdk::files::upload::UploadBody for Once {
+    impl backblaze::files::upload::UploadBody for Once {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3218,7 +3221,7 @@ async fn supplied_single_pass_checksum_is_sent_and_verified_without_reopening() 
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-supplied");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3236,7 +3239,7 @@ async fn supplied_single_pass_checksum_is_sent_and_verified_without_reopening() 
     .unwrap();
     let bytes = Bytes::from(vec![23; 5_000_001]);
     let expected =
-        b2_sdk::types::Sha1Digest::from_hex("e54bfd5abbbbbaa8e16fc4313d7078b1b31fcf69").unwrap();
+        backblaze::types::Sha1Digest::from_hex("e54bfd5abbbbbaa8e16fc4313d7078b1b31fcf69").unwrap();
     let opens = Arc::new(AtomicUsize::new(0));
     let result = client
         .files()
@@ -3255,7 +3258,7 @@ async fn supplied_single_pass_checksum_is_sent_and_verified_without_reopening() 
     );
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&2));
 }
@@ -3263,7 +3266,7 @@ async fn supplied_single_pass_checksum_is_sent_and_verified_without_reopening() 
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn incorrect_known_digest_fails_before_start() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-bad-digest");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3285,11 +3288,11 @@ async fn incorrect_known_digest_fails_before_start() {
             &bucket,
             "bad",
             Bytes::from(vec![1; 5_000_001]),
-            UploadOptions::default().with_whole_file_sha1(b2_sdk::types::Sha1Digest([0; 20])),
+            UploadOptions::default().with_whole_file_sha1(backblaze::types::Sha1Digest([0; 20])),
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert!(capture.starts.lock().unwrap().is_empty());
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
 }
@@ -3298,7 +3301,7 @@ async fn incorrect_known_digest_fails_before_start() {
 #[tokio::test]
 async fn single_pass_failure_mid_parts_does_not_finish() {
     struct Broken;
-    impl b2_sdk::files::upload::UploadBody for Broken {
+    impl backblaze::files::upload::UploadBody for Broken {
         fn len(&self) -> Option<u64> {
             Some(5_000_001)
         }
@@ -3314,7 +3317,7 @@ async fn single_pass_failure_mid_parts_does_not_finish() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-broken");
     let client = Client::new(
         "id",
@@ -3336,7 +3339,7 @@ async fn single_pass_failure_mid_parts_does_not_finish() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     assert!(!error.to_string().contains("unfinished file ID"));
     assert!(!error.to_string().contains("cleanup failed"));
     let cause = std::error::Error::source(&error).expect("original source error retained");
@@ -3350,7 +3353,7 @@ async fn single_pass_failure_mid_parts_does_not_finish() {
 #[tokio::test]
 async fn single_pass_multipart_metadata_slots_depend_on_digest() {
     struct Once(Bytes);
-    impl b2_sdk::files::upload::UploadBody for Once {
+    impl backblaze::files::upload::UploadBody for Once {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3364,7 +3367,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-slots");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3396,7 +3399,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
         .unwrap();
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
     assert_eq!(
         capture.starts.lock().unwrap()[0]["fileInfo"]
@@ -3407,7 +3410,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
     );
     let before = capture.starts.lock().unwrap().len();
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
+        backblaze::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
     let error = client
         .files()
         .upload(
@@ -3418,7 +3421,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(
         error
             .to_string()
@@ -3442,7 +3445,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
         .unwrap();
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::UploadVerification::Verified
+        backblaze::UploadVerification::Verified
     );
     let starts = capture.starts.lock().unwrap();
     let info = starts.last().unwrap()["fileInfo"].as_object().unwrap();
@@ -3454,7 +3457,7 @@ async fn single_pass_multipart_metadata_slots_depend_on_digest() {
 #[tokio::test]
 async fn wrong_single_pass_supplied_digest_cancels_without_finishing() {
     struct Once(Bytes);
-    impl b2_sdk::files::upload::UploadBody for Once {
+    impl backblaze::files::upload::UploadBody for Once {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3468,7 +3471,7 @@ async fn wrong_single_pass_supplied_digest_cancels_without_finishing() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-wrong-supplied");
     let client = Client::new(
         "id",
@@ -3486,11 +3489,11 @@ async fn wrong_single_pass_supplied_digest_cancels_without_finishing() {
             &bucket,
             "bad",
             Once(Bytes::from(vec![1; 5_000_001])),
-            UploadOptions::default().with_whole_file_sha1(b2_sdk::types::Sha1Digest([0; 20])),
+            UploadOptions::default().with_whole_file_sha1(backblaze::types::Sha1Digest([0; 20])),
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
 }
@@ -3501,7 +3504,7 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
     use std::sync::atomic::{AtomicUsize, Ordering};
     #[derive(Debug)]
     struct CountUploads {
-        sim: b2_sdk::transport::Simulator,
+        sim: backblaze::transport::Simulator,
         attempts: Arc<AtomicUsize>,
     }
     impl HttpTransport for CountUploads {
@@ -3522,15 +3525,15 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
     struct Small {
         known: bool,
     }
-    impl b2_sdk::files::upload::UploadBody for Small {
+    impl backblaze::files::upload::UploadBody for Small {
         fn len(&self) -> Option<u64> {
             Some(3)
         }
         fn replayable(&self) -> bool {
             true
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
-            self.known.then_some(b2_sdk::types::Sha1Digest([0; 20]))
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
+            self.known.then_some(backblaze::types::Sha1Digest([0; 20]))
         }
         fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>> {
             Box::pin(async {
@@ -3541,7 +3544,7 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
         }
     }
     for known in [false, true] {
-        let sim = b2_sdk::transport::Simulator::new();
+        let sim = backblaze::transport::Simulator::new();
         let bucket = sim.seed(if known { "bad-header" } else { "bad-trailer" });
         let attempts = Arc::new(AtomicUsize::new(0));
         let client = Client::new(
@@ -3563,11 +3566,12 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
                 &bucket,
                 "bad",
                 Small { known },
-                UploadOptions::default().with_whole_file_sha1(b2_sdk::types::Sha1Digest([0; 20])),
+                UploadOptions::default()
+                    .with_whole_file_sha1(backblaze::types::Sha1Digest([0; 20])),
             )
             .await;
         assert!(
-            matches!(result, Err(ref error) if error.kind() == b2_sdk::ErrorKind::ChecksumMismatch),
+            matches!(result, Err(ref error) if error.kind() == backblaze::ErrorKind::ChecksumMismatch),
             "known={known}: {result:?}"
         );
         assert_eq!(
@@ -3577,7 +3581,7 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
         );
         let entries: Vec<_> = client
             .files()
-            .list_versions(&bucket, b2_sdk::files::ListOptions::default())
+            .list_versions(&bucket, backblaze::files::ListOptions::default())
             .unwrap()
             .collect()
             .await;
@@ -3590,7 +3594,7 @@ async fn wrong_small_checksum_never_stores_a_version_in_header_or_trailer_mode()
 async fn single_pass_multipart_retries_buffered_part_without_reopening() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct Once(Bytes, Arc<AtomicUsize>);
-    impl b2_sdk::UploadBody for Once {
+    impl backblaze::UploadBody for Once {
         fn len(&self) -> Option<u64> {
             Some(self.0.len() as u64)
         }
@@ -3605,8 +3609,8 @@ async fn single_pass_multipart_retries_buffered_part_without_reopening() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new().with_failures(vec![
-        b2_sdk::transport::ScriptedFailure::new(
+    let sim = backblaze::transport::Simulator::new().with_failures(vec![
+        backblaze::transport::ScriptedFailure::new(
             "b2_upload_part",
             1,
             503,
@@ -3639,7 +3643,7 @@ async fn single_pass_multipart_retries_buffered_part_without_reopening() {
     assert_eq!(opens.load(Ordering::SeqCst), 1);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::UploadVerification::Unavailable
+        backblaze::UploadVerification::Unavailable
     );
     assert!(!result.file_info.contains_key("large_file_sha1"));
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&3));
@@ -3649,8 +3653,8 @@ async fn single_pass_multipart_retries_buffered_part_without_reopening() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_retry_does_not_double_hash_a_part() {
-    let sim = b2_sdk::transport::Simulator::new().with_failures(vec![
-        b2_sdk::transport::ScriptedFailure::new(
+    let sim = backblaze::transport::Simulator::new().with_failures(vec![
+        backblaze::transport::ScriptedFailure::new(
             "b2_upload_part",
             1,
             503,
@@ -3670,7 +3674,7 @@ async fn multipart_retry_does_not_double_hash_a_part() {
     .await
     .unwrap();
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
+        backblaze::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
     let file = client
         .files()
         .upload(
@@ -3683,7 +3687,7 @@ async fn multipart_retry_does_not_double_hash_a_part() {
         .unwrap();
     assert_eq!(
         file.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&3));
     assert_eq!(sim.calls().get("b2_finish_large_file"), Some(&1));
@@ -3695,7 +3699,7 @@ async fn multipart_retry_does_not_double_hash_a_part() {
 async fn unknown_length_replayable_multipart_hashes_before_start() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     struct Replayable(Bytes, Arc<AtomicUsize>);
-    impl b2_sdk::files::upload::UploadBody for Replayable {
+    impl backblaze::files::upload::UploadBody for Replayable {
         fn len(&self) -> Option<u64> {
             None
         }
@@ -3710,7 +3714,7 @@ async fn unknown_length_replayable_multipart_hashes_before_start() {
             })
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("d7-unknown-replay");
     let capture = Arc::new(CaptureLargeStart {
         transport: SmallPartSimulator(sim.clone()),
@@ -3744,7 +3748,7 @@ async fn unknown_length_replayable_multipart_hashes_before_start() {
     );
     assert_eq!(
         file.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(sim.calls().get("b2_finish_large_file"), Some(&1));
 }
@@ -3802,7 +3806,7 @@ fn dropping_multipart_future_outside_runtime_cancels_started_upload() {
         .enable_all()
         .build()
         .unwrap();
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("outside-runtime-drop");
     let started = Arc::new(tokio::sync::Notify::new());
     let started_id = Arc::new(Mutex::new(None));
@@ -3863,16 +3867,16 @@ async fn known_checksum_sources_must_end_at_declared_length_before_success() {
     struct Extra {
         declared: usize,
     }
-    impl b2_sdk::files::upload::UploadBody for Extra {
+    impl backblaze::files::upload::UploadBody for Extra {
         fn len(&self) -> Option<u64> {
             Some(self.declared as u64)
         }
         fn replayable(&self) -> bool {
             false
         }
-        fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
+        fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
             Some(
-                b2_sdk::types::Sha1Digest::from_hex(if self.declared == 0 {
+                backblaze::types::Sha1Digest::from_hex(if self.declared == 0 {
                     "da39a3ee5e6b4b0d3255bfef95601890afd80709"
                 } else {
                     "a9993e364706816aba3e25717850c26c9cd0d89d"
@@ -3952,7 +3956,7 @@ async fn known_checksum_sources_must_end_at_declared_length_before_success() {
             .unwrap_err();
         assert_eq!(
             error.kind(),
-            b2_sdk::ErrorKind::StreamIo,
+            backblaze::ErrorKind::StreamIo,
             "declared {declared}"
         );
     }
@@ -3996,7 +4000,7 @@ async fn missing_upload_streaming_support_fails_without_retry() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn multipart_part_size_rejects_out_of_range_before_requests() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("part-size-bounds");
     let client = Client::new(
         "id",
@@ -4022,7 +4026,7 @@ async fn multipart_part_size_rejects_out_of_range_before_requests() {
             .unwrap_err();
         assert_eq!(
             error.kind(),
-            b2_sdk::ErrorKind::InvalidConfig,
+            backblaze::ErrorKind::InvalidConfig,
             "size {size}"
         );
         assert_eq!(sim.calls(), before, "size {size} must fail before requests");
@@ -4044,7 +4048,7 @@ async fn multipart_part_size_rejects_out_of_range_before_requests() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn configured_part_size_controls_threshold_and_parts() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("configured-part-size");
     let client = Client::new(
         "id",
@@ -4112,7 +4116,7 @@ async fn multipart_part_headers_and_finish_hashes_match_ordered_bytes() {
             self.inner.execute_upload(request)
         }
     }
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("parts-wire");
     let capture = Arc::new(Inspect {
         inner: SmallPartSimulator(sim),
@@ -4159,8 +4163,8 @@ async fn multipart_part_headers_and_finish_hashes_match_ordered_bytes() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_part_sha1_mismatch_is_not_retried() {
-    let sim = b2_sdk::transport::Simulator::new().with_failures(vec![
-        b2_sdk::transport::ScriptedFailure::new(
+    let sim = backblaze::transport::Simulator::new().with_failures(vec![
+        backblaze::transport::ScriptedFailure::new(
             "b2_upload_part",
             1,
             400,
@@ -4189,7 +4193,7 @@ async fn multipart_part_sha1_mismatch_is_not_retried() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
     assert_eq!(sim.calls().get("b2_upload_part"), Some(&1));
     assert_eq!(sim.calls().get("b2_finish_large_file"), None);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), Some(&1));
@@ -4198,7 +4202,7 @@ async fn multipart_part_sha1_mismatch_is_not_retried() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_cancel_failure_preserves_original_part_error() {
-    let mut failures = vec![b2_sdk::transport::ScriptedFailure::new(
+    let mut failures = vec![backblaze::transport::ScriptedFailure::new(
         "b2_upload_part",
         1,
         403,
@@ -4206,7 +4210,7 @@ async fn multipart_cancel_failure_preserves_original_part_error() {
         "part rejected",
     )];
     for n in 1..=5 {
-        failures.push(b2_sdk::transport::ScriptedFailure::new(
+        failures.push(backblaze::transport::ScriptedFailure::new(
             "b2_cancel_large_file",
             n,
             503,
@@ -4214,7 +4218,7 @@ async fn multipart_cancel_failure_preserves_original_part_error() {
             "cancel unavailable",
         ));
     }
-    let sim = b2_sdk::transport::Simulator::new().with_failures(failures);
+    let sim = backblaze::transport::Simulator::new().with_failures(failures);
     let bucket = sim.seed("cancel-error");
     let client = Client::new(
         "id",
@@ -4348,7 +4352,7 @@ impl HttpTransport for LostFinish {
 }
 
 #[cfg(feature = "simulator")]
-async fn lost_finish_client(sim: &b2_sdk::transport::Simulator, first: FirstFinish) -> Client {
+async fn lost_finish_client(sim: &backblaze::transport::Simulator, first: FirstFinish) -> Client {
     Client::new(
         "id",
         "secret",
@@ -4368,7 +4372,7 @@ async fn lost_finish_client(sim: &b2_sdk::transport::Simulator, first: FirstFini
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_reconciles_matching_service_verified_digest() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("finish-reconcile");
     let client = lost_finish_client(&sim, FirstFinish::VerifiedContentSha1).await;
     let result = client
@@ -4383,7 +4387,7 @@ async fn multipart_finish_reconciles_matching_service_verified_digest() {
         .unwrap();
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(result.file_name, "finished");
     assert_eq!(result.content_length, 5_000_001);
@@ -4395,7 +4399,7 @@ async fn multipart_finish_reconciles_matching_service_verified_digest() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_fresh_reconciles_with_start_digest_and_length() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("finish-reconcile-fresh");
     let client = lost_finish_client(&sim, FirstFinish::LoseResponse).await;
     let result = client
@@ -4410,9 +4414,9 @@ async fn multipart_finish_fresh_reconciles_with_start_digest_and_length() {
         .unwrap();
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
-    assert_eq!(result.content_sha1, b2_sdk::types::ContentSha1::None);
+    assert_eq!(result.content_sha1, backblaze::types::ContentSha1::None);
     assert_eq!(result.content_length, 5_000_001);
     assert_eq!(sim.calls().get("b2_finish_large_file"), Some(&2));
     assert_eq!(sim.calls().get("b2_get_file_info"), Some(&1));
@@ -4422,7 +4426,7 @@ async fn multipart_finish_fresh_reconciles_with_start_digest_and_length() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_fresh_competing_writer_verification_unavailable() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("finish-reconcile-competing-fresh");
     let client = lost_finish_client(&sim, FirstFinish::CompetingWriter).await;
     let result = client
@@ -4438,7 +4442,7 @@ async fn multipart_finish_fresh_competing_writer_verification_unavailable() {
     assert_eq!(result.content_length, 5_000_001);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
 }
@@ -4446,17 +4450,17 @@ async fn multipart_finish_fresh_competing_writer_verification_unavailable() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn sync_competing_upload_reports_unverified() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("sync-competing-finish");
     let client = lost_finish_client(&sim, FirstFinish::CompetingWriter).await;
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("a"), vec![1; 5_000_001]).unwrap();
-    let result = b2_sdk::sync::sync(
+    let result = backblaze::sync::sync(
         &client,
         &bucket,
         "",
         root.path(),
-        b2_sdk::sync::SyncOptions::default(),
+        backblaze::sync::SyncOptions::default(),
     )
     .await
     .unwrap();
@@ -4534,7 +4538,7 @@ impl HttpTransport for OrderedLostFinishes {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn sync_unverified_paths_are_sorted_after_out_of_order_completion() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("sync-unverified-sort");
     let transport = Arc::new(OrderedLostFinishes {
         inner: SmallPartSimulator(sim),
@@ -4558,12 +4562,12 @@ async fn sync_unverified_paths_are_sorted_after_out_of_order_completion() {
     }
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(30),
-        b2_sdk::sync::sync(
+        backblaze::sync::sync(
             &client,
             &bucket,
             "",
             root.path(),
-            b2_sdk::sync::SyncOptions::default().with_concurrency(2),
+            backblaze::sync::SyncOptions::default().with_concurrency(2),
         ),
     )
     .await
@@ -4577,18 +4581,18 @@ async fn sync_unverified_paths_are_sorted_after_out_of_order_completion() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn sync_reports_only_unverified_among_mixed_uploads() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("sync-mixed-verification");
     let client = lost_finish_client(&sim, FirstFinish::CompetingWriter).await;
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("a"), vec![1; 5_000_001]).unwrap();
     std::fs::write(root.path().join("z"), b"abc").unwrap();
-    let result = b2_sdk::sync::sync(
+    let result = backblaze::sync::sync(
         &client,
         &bucket,
         "",
         root.path(),
-        b2_sdk::sync::SyncOptions::default(),
+        backblaze::sync::SyncOptions::default(),
     )
     .await
     .unwrap();
@@ -4600,15 +4604,15 @@ async fn sync_reports_only_unverified_among_mixed_uploads() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_unknown_length_competing() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unknown-competing");
     let client = lost_finish_client(&sim, FirstFinish::CompetingWriter).await;
-    let stream = b2_sdk::UploadStream::new(futures_util::stream::iter([
+    let stream = backblaze::UploadStream::new(futures_util::stream::iter([
         Ok(Bytes::from(vec![1; 5_000_000])),
         Ok(Bytes::from_static(&[1])),
     ]));
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
+        backblaze::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
     let result = client
         .files()
         .upload(
@@ -4622,7 +4626,7 @@ async fn multipart_finish_unknown_length_competing() {
     assert_eq!(result.content_length, 5_000_001);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
     assert_eq!(sim.calls().get("b2_get_file_info"), Some(&1));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
@@ -4631,15 +4635,15 @@ async fn multipart_finish_unknown_length_competing() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_unknown_length_lost_response() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unknown-lost_response");
     let client = lost_finish_client(&sim, FirstFinish::LoseResponse).await;
-    let stream = b2_sdk::UploadStream::new(futures_util::stream::iter([
+    let stream = backblaze::UploadStream::new(futures_util::stream::iter([
         Ok(Bytes::from(vec![1; 5_000_000])),
         Ok(Bytes::from_static(&[1])),
     ]));
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
+        backblaze::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
     let result = client
         .files()
         .upload(
@@ -4653,7 +4657,7 @@ async fn multipart_finish_unknown_length_lost_response() {
     assert_eq!(result.content_length, 5_000_001);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Unavailable
+        backblaze::files::upload::UploadVerification::Unavailable
     );
     assert_eq!(sim.calls().get("b2_get_file_info"), Some(&1));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
@@ -4662,15 +4666,15 @@ async fn multipart_finish_unknown_length_lost_response() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_unknown_length_service_digest() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unknown-service_digest");
     let client = lost_finish_client(&sim, FirstFinish::VerifiedContentSha1).await;
-    let stream = b2_sdk::UploadStream::new(futures_util::stream::iter([
+    let stream = backblaze::UploadStream::new(futures_util::stream::iter([
         Ok(Bytes::from(vec![1; 5_000_000])),
         Ok(Bytes::from_static(&[1])),
     ]));
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
+        backblaze::types::Sha1Digest::from_hex("226499fa5550aa7c8bdc9bf23d3019cf42d80ed6").unwrap();
     let result = client
         .files()
         .upload(
@@ -4684,7 +4688,7 @@ async fn multipart_finish_unknown_length_service_digest() {
     assert_eq!(result.content_length, 5_000_001);
     assert_eq!(
         result.whole_file_verification(),
-        b2_sdk::files::upload::UploadVerification::Verified
+        backblaze::files::upload::UploadVerification::Verified
     );
     assert_eq!(sim.calls().get("b2_get_file_info"), Some(&1));
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
@@ -4693,7 +4697,7 @@ async fn multipart_finish_unknown_length_service_digest() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_fresh_wrong_length_preserves_timeout_without_cleanup() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("finish-reconcile-wrong-length");
     let client = lost_finish_client(&sim, FirstFinish::WrongLength).await;
     let error = client
@@ -4706,14 +4710,14 @@ async fn multipart_finish_fresh_wrong_length_preserves_timeout_without_cleanup()
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Timeout);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Timeout);
     assert_eq!(error.orphaned_file_id(), None);
     assert_eq!(sim.calls().get("b2_cancel_large_file"), None);
 }
 
 #[cfg(feature = "simulator")]
-async fn assert_finish_lookup_404_cleanup<B: b2_sdk::UploadBody>(body: B, resume: bool) {
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+async fn assert_finish_lookup_404_cleanup<B: backblaze::UploadBody>(body: B, resume: bool) {
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     // The first finish never arrives, the retry fails, and the simulator
     // returns 404 when looking up the still-unfinished file.
@@ -4752,12 +4756,12 @@ async fn assert_finish_lookup_404_cleanup<B: b2_sdk::UploadBody>(body: B, resume
     let timeout = if replayable {
         &error
     } else {
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::NonReplayableUpload);
+        assert_eq!(error.kind(), backblaze::ErrorKind::NonReplayableUpload);
         std::error::Error::source(&error)
-            .and_then(|source| source.downcast_ref::<b2_sdk::Error>())
+            .and_then(|source| source.downcast_ref::<backblaze::Error>())
             .expect("original finish error")
     };
-    assert_eq!(timeout.kind(), b2_sdk::ErrorKind::Timeout, "{error:?}");
+    assert_eq!(timeout.kind(), backblaze::ErrorKind::Timeout, "{error:?}");
     assert_eq!(timeout.status(), None);
     assert_eq!(error.status(), None);
 
@@ -4775,7 +4779,9 @@ async fn assert_finish_lookup_404_cleanup<B: b2_sdk::UploadBody>(body: B, resume
     assert_eq!(files[0]["fileName"], "unfinished");
     let id = files[0]["fileId"].as_str().expect("unfinished file ID");
     assert_eq!(
-        error.orphaned_file_id().map(b2_sdk::types::FileId::as_str),
+        error
+            .orphaned_file_id()
+            .map(backblaze::types::FileId::as_str),
         Some(id)
     );
     assert_eq!(
@@ -4799,7 +4805,7 @@ async fn multipart_finish_reconciliation_404_reports_resumable_id() {
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_reconciliation_404_reports_unknown_length_upload_id() {
-    let stream = b2_sdk::UploadStream::new(futures_util::stream::iter([
+    let stream = backblaze::UploadStream::new(futures_util::stream::iter([
         Ok(Bytes::from(vec![1; 5_000_000])),
         Ok(Bytes::from_static(b"x")),
     ]));
@@ -4809,7 +4815,7 @@ async fn multipart_finish_reconciliation_404_reports_unknown_length_upload_id() 
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_reconciliation_propagates_lookup_error_without_cleanup() {
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     let sim = Simulator::new().with_failures(vec![ScriptedFailure::new(
         "b2_get_file_info",
@@ -4840,7 +4846,7 @@ async fn multipart_finish_reconciliation_propagates_lookup_error_without_cleanup
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_gateway_errors_preserve_status_without_cleanup() {
     for status in [500, 502, 504] {
-        let sim = b2_sdk::transport::Simulator::new();
+        let sim = backblaze::transport::Simulator::new();
         let bucket = sim.seed("finish-gateway-error");
         let client = lost_finish_client(&sim, FirstFinish::GatewayError(status)).await;
         let error = client
@@ -4865,8 +4871,8 @@ async fn multipart_finish_gateway_errors_preserve_status_without_cleanup() {
 async fn resume_after_unknown_finish(
     first: FirstFinish,
     file_info: serde_json::Value,
-) -> Result<b2_sdk::UploadResult, b2_sdk::Error> {
-    let sim = b2_sdk::transport::Simulator::new();
+) -> Result<backblaze::UploadResult, backblaze::Error> {
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("resume-finish-race");
     let start = Request::post("/b2api/v4/b2_start_large_file")
         .header("authorization", "simulator-token")
@@ -4897,7 +4903,7 @@ async fn multipart_finish_resume_rejects_competing_writers_bytes() {
     let error = resume_after_unknown_finish(FirstFinish::CompetingWriter, serde_json::json!({}))
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Timeout);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Timeout);
 }
 
 #[cfg(feature = "simulator")]
@@ -4920,7 +4926,7 @@ async fn multipart_finish_resume_rejects_competing_bytes_with_matching_start_met
     )
     .await
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Timeout);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Timeout);
 }
 
 #[cfg(feature = "simulator")]
@@ -4928,19 +4934,19 @@ struct UnfusedSource {
     large: bool,
 }
 #[cfg(feature = "simulator")]
-impl b2_sdk::files::upload::UploadBody for UnfusedSource {
+impl backblaze::files::upload::UploadBody for UnfusedSource {
     fn len(&self) -> Option<u64> {
         if self.large { None } else { Some(3) }
     }
     fn replayable(&self) -> bool {
         false
     }
-    fn checksum(&self) -> Option<b2_sdk::types::Sha1Digest> {
+    fn checksum(&self) -> Option<backblaze::types::Sha1Digest> {
         if self.large {
             None
         } else {
             Some(
-                b2_sdk::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
+                backblaze::types::Sha1Digest::from_hex("a9993e364706816aba3e25717850c26c9cd0d89d")
                     .unwrap(),
             )
         }
@@ -4964,7 +4970,7 @@ impl b2_sdk::files::upload::UploadBody for UnfusedSource {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_unfused_stream_is_not_polled_after_eof() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unfused-large");
     let client = Client::new(
         "id",
@@ -4994,7 +5000,7 @@ async fn unknown_unfused_stream_is_not_polled_after_eof() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn known_checksum_unfused_stream_is_not_polled_after_eof() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("unfused-small");
     let client = Client::new(
         "id",
@@ -5022,7 +5028,7 @@ async fn known_checksum_unfused_stream_is_not_polled_after_eof() {
 
 #[test]
 fn upload_types_are_available_at_the_crate_root() {
-    use b2_sdk::{UploadBody, UploadFile, UploadOptions, UploadResult, UploadVerification};
+    use backblaze::{UploadBody, UploadFile, UploadOptions, UploadResult, UploadVerification};
     fn accepts_body<T: UploadBody>() {}
     accepts_body::<Bytes>();
     let _ = std::any::type_name::<UploadFile>();
@@ -5051,7 +5057,7 @@ async fn nonreplayable_error_preserves_retry_after_metadata() {
         .upload(&bucket, "file", SinglePass, UploadOptions::default())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::NonReplayableUpload);
+    assert_eq!(error.kind(), backblaze::ErrorKind::NonReplayableUpload);
     assert_eq!(error.status(), Some(429));
     assert_eq!(error.retry_after(), Some(std::time::Duration::from_secs(3)));
     assert!(!error.is_retryable());
@@ -5149,7 +5155,7 @@ fn upload_token_breaking_change_documents_migration() {
 #[tokio::test(start_paused = true)]
 async fn untouched_nonreplayable_source_keeps_retryable_url_failure() {
     struct Unopened(Arc<std::sync::atomic::AtomicUsize>);
-    impl b2_sdk::UploadBody for Unopened {
+    impl backblaze::UploadBody for Unopened {
         fn len(&self) -> Option<u64> {
             Some(1)
         }
@@ -5167,7 +5173,7 @@ async fn untouched_nonreplayable_source_keeps_retryable_url_failure() {
     }
     let failures = (1..=5)
         .map(|n| {
-            b2_sdk::transport::ScriptedFailure::new(
+            backblaze::transport::ScriptedFailure::new(
                 "b2_get_upload_url",
                 n,
                 503,
@@ -5176,7 +5182,7 @@ async fn untouched_nonreplayable_source_keeps_retryable_url_failure() {
             )
         })
         .collect();
-    let sim = b2_sdk::transport::Simulator::new().with_failures(failures);
+    let sim = backblaze::transport::Simulator::new().with_failures(failures);
     let bucket = sim.seed("unopened-source");
     let client = Client::new(
         "id",
@@ -5211,7 +5217,7 @@ async fn lost_small_upload_response_can_leave_two_versions() {
 
     #[derive(Debug)]
     struct LoseFirstResponse {
-        sim: b2_sdk::transport::Simulator,
+        sim: backblaze::transport::Simulator,
         first: AtomicBool,
         first_id: Mutex<Option<String>>,
     }
@@ -5242,7 +5248,7 @@ async fn lost_small_upload_response_can_leave_two_versions() {
         }
     }
 
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("lost-upload-response");
     let transport = Arc::new(LoseFirstResponse {
         sim: sim.clone(),
@@ -5292,7 +5298,7 @@ async fn lost_small_upload_response_can_leave_two_versions() {
 #[tokio::test]
 async fn declared_upload_length_must_match_source_in_both_directions() {
     struct DeclaredLength(u64);
-    impl b2_sdk::UploadBody for DeclaredLength {
+    impl backblaze::UploadBody for DeclaredLength {
         fn len(&self) -> Option<u64> {
             Some(self.0)
         }
@@ -5332,7 +5338,7 @@ async fn declared_upload_length_must_match_source_in_both_directions() {
             )
             .await
             .unwrap_err();
-        assert_eq!(err.kind(), b2_sdk::ErrorKind::StreamIo);
+        assert_eq!(err.kind(), backblaze::ErrorKind::StreamIo);
         let cause = std::error::Error::source(&err).unwrap();
         assert_eq!(cause.downcast_ref::<std::io::Error>().unwrap().kind(), kind);
         assert!(mock.uploads.lock().unwrap().is_empty());
@@ -5342,8 +5348,8 @@ async fn declared_upload_length_must_match_source_in_both_directions() {
 
 #[tokio::test]
 async fn invalid_upload_metadata_fails_before_getting_an_upload_url() {
-    use b2_sdk::files::retention::FileRetention;
-    use b2_sdk::types::{LegalHold, RetentionMode};
+    use backblaze::files::retention::FileRetention;
+    use backblaze::types::{LegalHold, RetentionMode};
 
     let mock = Arc::new(UploadMock::default());
     let client = Client::new(
@@ -5386,7 +5392,7 @@ async fn invalid_upload_metadata_fails_before_getting_an_upload_url() {
             .upload(&bucket, "valid.txt", Bytes::from_static(b"abc"), options)
             .await
             .unwrap_err();
-        assert_eq!(err.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(err.kind(), backblaze::ErrorKind::InvalidConfig);
         assert!(err.to_string().contains(diagnostic), "{err}");
     }
     assert!(mock.api.lock().unwrap().is_empty());
@@ -5396,8 +5402,8 @@ async fn invalid_upload_metadata_fails_before_getting_an_upload_url() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_length_checksum_mismatch_never_finalizes_the_object() {
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::types::Sha1Digest;
+    use backblaze::transport::Simulator;
+    use backblaze::types::Sha1Digest;
     let expected = Sha1Digest::from_hex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
     for size in [3, 5_000_000, 5_000_001] {
         let sim = Simulator::new();
@@ -5412,12 +5418,12 @@ async fn unknown_length_checksum_mismatch_never_finalizes_the_object() {
         )
         .await
         .unwrap();
-        let body = b2_sdk::UploadStream::new(futures_util::stream::iter([
+        let body = backblaze::UploadStream::new(futures_util::stream::iter([
             Ok(Bytes::new()),
             Ok(Bytes::from(vec![b'x'; size])),
             Ok(Bytes::new()),
         ]));
-        assert_eq!(b2_sdk::UploadBody::is_empty(&body), None);
+        assert_eq!(backblaze::UploadBody::is_empty(&body), None);
         let error = client
             .files()
             .upload(
@@ -5430,7 +5436,7 @@ async fn unknown_length_checksum_mismatch_never_finalizes_the_object() {
             )
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+        assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
         assert!(
             error
                 .to_string()
@@ -5452,7 +5458,7 @@ async fn unknown_length_checksum_mismatch_never_finalizes_the_object() {
 
 #[tokio::test]
 async fn opening_upload_file_requires_a_regular_file_and_reports_disappearance() {
-    use b2_sdk::{UploadBody, UploadFile};
+    use backblaze::{UploadBody, UploadFile};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("source");
     let error = UploadFile::open(dir.path()).await.unwrap_err();
@@ -5479,7 +5485,7 @@ async fn opening_upload_file_requires_a_regular_file_and_reports_disappearance()
         )
         .await
         .unwrap_err();
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(err.kind(), backblaze::ErrorKind::StreamIo);
     let cause = std::error::Error::source(&err)
         .unwrap()
         .downcast_ref::<std::io::Error>()
@@ -5491,8 +5497,8 @@ async fn opening_upload_file_requires_a_regular_file_and_reports_disappearance()
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn malformed_part_endpoints_cause_cleanup_before_uploading_parts() {
-    use b2_sdk::ErrorKind;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::ErrorKind;
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     for (status, body, kind, diagnostic) in [
         (
@@ -5568,7 +5574,7 @@ async fn malformed_part_endpoints_cause_cleanup_before_uploading_parts() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_length_resume_reports_all_conflicting_unfinished_ids() {
-    use b2_sdk::transport::Simulator;
+    use backblaze::transport::Simulator;
     let sim = Simulator::new();
     let bucket = sim.seed("unknown-resume-conflict");
     let client = Client::new(
@@ -5593,7 +5599,7 @@ async fn unknown_length_resume_reports_all_conflicting_unfinished_ids() {
         let metadata: serde_json::Value = serde_json::from_slice(reply.body()).unwrap();
         existing.push(metadata["fileId"].as_str().unwrap().to_owned());
     }
-    let body = b2_sdk::UploadStream::new(futures_util::stream::iter([Ok(Bytes::from(vec![
+    let body = backblaze::UploadStream::new(futures_util::stream::iter([Ok(Bytes::from(vec![
             1;
             5_000_001
         ]))]));
@@ -5609,7 +5615,7 @@ async fn unknown_length_resume_reports_all_conflicting_unfinished_ids() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     for id in existing {
         assert!(error.to_string().contains(&id));
     }
@@ -5621,8 +5627,8 @@ async fn unknown_length_resume_reports_all_conflicting_unfinished_ids() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn invalid_whole_file_upload_url_replies_are_never_used() {
-    use b2_sdk::ErrorKind;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::ErrorKind;
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     for (status, body, kind, diagnostic) in [
         (
@@ -5682,8 +5688,8 @@ async fn invalid_whole_file_upload_url_replies_are_never_used() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn multipart_preserves_malformed_start_and_finish_diagnostics() {
-    use b2_sdk::ErrorKind;
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
+    use backblaze::ErrorKind;
+    use backblaze::transport::{ScriptedFailure, Simulator};
 
     for (endpoint, status, body, kind, message, cancels) in [
         (
@@ -5768,7 +5774,7 @@ async fn multipart_checks_for_trailing_bytes_before_finish() {
     struct TrailingBody {
         separate: bool,
     }
-    impl b2_sdk::UploadBody for TrailingBody {
+    impl backblaze::UploadBody for TrailingBody {
         fn len(&self) -> Option<u64> {
             Some(5_000_001)
         }
@@ -5792,7 +5798,7 @@ async fn multipart_checks_for_trailing_bytes_before_finish() {
         }
     }
 
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("multipart-trailing");
     let client = Client::new(
         "id",
@@ -5817,7 +5823,7 @@ async fn multipart_checks_for_trailing_bytes_before_finish() {
             )
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+        assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
         assert!(
             error
                 .to_string()
@@ -5832,7 +5838,7 @@ async fn multipart_checks_for_trailing_bytes_before_finish() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_length_lookahead_propagates_failure_without_starting_a_file() {
-    let sim = b2_sdk::transport::Simulator::new();
+    let sim = backblaze::transport::Simulator::new();
     let bucket = sim.seed("failed-lookahead");
     let client = Client::new(
         "id",
@@ -5844,7 +5850,7 @@ async fn unknown_length_lookahead_propagates_failure_without_starting_a_file() {
     )
     .await
     .unwrap();
-    let stream = b2_sdk::UploadStream::new(futures_util::stream::iter([
+    let stream = backblaze::UploadStream::new(futures_util::stream::iter([
         Ok(Bytes::from(vec![1; 5_000_000])),
         Err(std::io::Error::new(
             std::io::ErrorKind::BrokenPipe,
@@ -5861,7 +5867,7 @@ async fn unknown_length_lookahead_propagates_failure_without_starting_a_file() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::StreamIo);
+    assert_eq!(error.kind(), backblaze::ErrorKind::StreamIo);
     let io = std::error::Error::source(&error)
         .unwrap()
         .downcast_ref::<std::io::Error>()
@@ -5875,9 +5881,9 @@ async fn unknown_length_lookahead_propagates_failure_without_starting_a_file() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn multipart_stream_reserves_checksum_metadata_and_finishes_at_an_exact_boundary() {
-    use b2_sdk::files::upload::UploadVerification;
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::{UploadBody, UploadStream};
+    use backblaze::files::upload::UploadVerification;
+    use backblaze::transport::Simulator;
+    use backblaze::{UploadBody, UploadStream};
     use sha1::{Digest, Sha1};
 
     let sim = Simulator::new();
@@ -5897,7 +5903,7 @@ async fn multipart_stream_reserves_checksum_metadata_and_finishes_at_an_exact_bo
     let mut hasher = Sha1::new();
     hasher.update(&slab);
     hasher.update(&tail);
-    let digest = b2_sdk::types::Sha1Digest(hasher.finalize().into());
+    let digest = backblaze::types::Sha1Digest(hasher.finalize().into());
     let options = UploadOptions::default()
         .with_part_size(5_000_000)
         .with_whole_file_sha1(digest);
@@ -5918,7 +5924,7 @@ async fn multipart_stream_reserves_checksum_metadata_and_finishes_at_an_exact_bo
         .upload(&bucket, "object", unavailable, full_info)
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(
         error
             .to_string()
@@ -5948,8 +5954,8 @@ async fn multipart_stream_reserves_checksum_metadata_and_finishes_at_an_exact_bo
 #[cfg(feature = "simulator")]
 #[tokio::test(start_paused = true)]
 async fn multipart_finish_retries_transient_503_before_cleanup() {
-    use b2_sdk::transport::{ScriptedFailure, Simulator};
-    let failures = u64::from(b2_sdk::retry::RetryPolicy::default().api_tries);
+    use backblaze::transport::{ScriptedFailure, Simulator};
+    let failures = u64::from(backblaze::retry::RetryPolicy::default().api_tries);
     let sim = Simulator::new().with_failures(
         (1..=failures)
             .map(|nth| {
@@ -5993,8 +5999,8 @@ async fn multipart_finish_retries_transient_503_before_cleanup() {
 
 #[tokio::test]
 async fn built_in_upload_sources_reopen_and_limit_ranges() {
-    use b2_sdk::files::upload::ReplayableSource;
-    use b2_sdk::{UploadBody, UploadFile};
+    use backblaze::files::upload::ReplayableSource;
+    use backblaze::{UploadBody, UploadFile};
     use futures_util::TryStreamExt;
 
     let temp = tempfile::tempdir().unwrap();

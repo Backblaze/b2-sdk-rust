@@ -1,7 +1,7 @@
 //! SSE-B2 public and wire contracts.
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::types::EncryptionAlgorithm;
+use backblaze::types::EncryptionAlgorithm;
 
 #[test]
 fn algorithm_wire_string() {
@@ -24,7 +24,7 @@ fn algorithm_unknown_roundtrip() {
 
 #[test]
 fn file_info_encryption_parsing() {
-    use b2_sdk::types::Encryption;
+    use backblaze::types::Encryption;
     for value in [
         serde_json::json!({}),
         serde_json::json!({"mode":null,"algorithm":null}),
@@ -60,11 +60,11 @@ fn file_info_encryption_parsing() {
 #[cfg(feature = "unstable-data-plane")]
 #[test]
 fn file_info_exposes_typed_encryption_and_redacts_fingerprint() {
-    use b2_sdk::types::Encryption;
+    use backblaze::types::Encryption;
     let mut value: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/upload_file.json")).unwrap();
     value["serverSideEncryption"] = serde_json::json!({"mode":"SSE-C","algorithm":"AES256","customerKeyMd5":"fingerprint-canary"});
-    let info: b2_sdk::files::FileInfo = serde_json::from_value(value).unwrap();
+    let info: backblaze::files::FileInfo = serde_json::from_value(value).unwrap();
     assert_eq!(
         info.version.server_side_encryption.as_deref(),
         Some(&Encryption::SseC(EncryptionAlgorithm::Aes256))
@@ -79,7 +79,7 @@ fn file_info_exposes_typed_encryption_and_redacts_fingerprint() {
 
 #[test]
 fn bucket_default_encryption_envelope_parsing() {
-    use b2_sdk::types::{Encryption, bucket::Bucket};
+    use backblaze::types::{Encryption, bucket::Bucket};
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/list_buckets_full_settings.json")).unwrap();
     let mut value = fixture["buckets"][0].clone();
@@ -101,8 +101,8 @@ fn bucket_default_encryption_envelope_parsing() {
 
 #[test]
 fn bucket_default_sse_b2_body_and_omission() {
-    use b2_sdk::buckets::{BucketCreate, BucketUpdate};
-    use b2_sdk::types::DefaultServerSideEncryption;
+    use backblaze::buckets::{BucketCreate, BucketUpdate};
+    use backblaze::types::DefaultServerSideEncryption;
     let create = BucketCreate {
         default_server_side_encryption: Some(DefaultServerSideEncryption::sse_b2()),
         ..Default::default()
@@ -130,8 +130,8 @@ fn bucket_default_sse_b2_body_and_omission() {
 
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 mod upload_contracts {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use bytes::Bytes;
     use http::{Request, Response};
     use std::sync::{Arc, Mutex};
@@ -162,7 +162,7 @@ mod upload_contracts {
             self.sim.execute_upload(request)
         }
     }
-    async fn setup() -> (Client, b2_sdk::types::BucketId, Arc<Capture>) {
+    async fn setup() -> (Client, backblaze::types::BucketId, Arc<Capture>) {
         let sim = Simulator::new();
         let bucket = sim.seed("sse-b2-tests");
         let capture = Arc::new(Capture {
@@ -238,11 +238,11 @@ mod upload_contracts {
                 Bytes::from_static(b"abc"),
                 UploadOptions::default()
                     .with_sse_b2()
-                    .with_customer_key(b2_sdk::encryption::SseCustomerKey::new([7; 32])),
+                    .with_customer_key(backblaze::encryption::SseCustomerKey::new([7; 32])),
             )
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
         assert_eq!(capture.sim.calls(), before);
     }
     #[tokio::test]
@@ -254,7 +254,7 @@ mod upload_contracts {
                 &bucket,
                 "typed",
                 Bytes::from_static(b"abc"),
-                UploadOptions::default().with_encryption(b2_sdk::encryption::SseB2),
+                UploadOptions::default().with_encryption(backblaze::encryption::SseB2),
             )
             .await
             .unwrap();
@@ -283,10 +283,10 @@ mod upload_contracts {
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn simulator_inherits_and_reports_bucket_sse_b2() {
-    use b2_sdk::buckets::BucketUpdate;
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::types::{DefaultServerSideEncryption, Encryption};
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::buckets::BucketUpdate;
+    use backblaze::transport::Simulator;
+    use backblaze::types::{DefaultServerSideEncryption, Encryption};
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-inheritance");
@@ -336,7 +336,7 @@ async fn simulator_inherits_and_reports_bucket_sse_b2() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn simulator_rejects_invalid_sse_b2_algorithm() {
-    use b2_sdk::transport::{HttpTransport, Simulator};
+    use backblaze::transport::{HttpTransport, Simulator};
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-invalid");
     let request = http::Request::post("/b2api/v4/b2_start_large_file").header("authorization", "simulator-token")
@@ -347,30 +347,30 @@ async fn simulator_rejects_invalid_sse_b2_algorithm() {
 
 #[test]
 fn unknown_algorithm_rejected_for_bucket_default() {
-    use b2_sdk::types::{DefaultServerSideEncryption, Encryption};
+    use backblaze::types::{DefaultServerSideEncryption, Encryption};
     let error = DefaultServerSideEncryption::try_from(Encryption::SseB2(
         EncryptionAlgorithm::Unknown("FUTURE".into()),
     ))
     .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
 }
 
 #[test]
 fn sse_b2_types_send_sync() {
     fn check<T: Clone + std::fmt::Debug + Send + Sync>() {}
     #[cfg(feature = "unstable-data-plane")]
-    check::<b2_sdk::encryption::SseB2>();
+    check::<backblaze::encryption::SseB2>();
     #[cfg(feature = "unstable-data-plane")]
-    check::<b2_sdk::encryption::EncryptionRequest>();
-    check::<b2_sdk::types::DefaultServerSideEncryption>();
-    check::<b2_sdk::types::Encryption>();
+    check::<backblaze::encryption::EncryptionRequest>();
+    check::<backblaze::types::DefaultServerSideEncryption>();
+    check::<backblaze::types::Encryption>();
 }
 
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn encryption_error_classified_no_mode_fallback() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use bytes::Bytes;
     use http::{Request, Response};
     use std::sync::{
@@ -442,10 +442,10 @@ async fn encryption_error_classified_no_mode_fallback() {
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn bucket_update_omits_default_when_unset() {
-    use b2_sdk::buckets::BucketUpdate;
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::types::{DefaultServerSideEncryption, Encryption};
-    use b2_sdk::{Client, ClientOptions};
+    use backblaze::buckets::BucketUpdate;
+    use backblaze::transport::Simulator;
+    use backblaze::types::{DefaultServerSideEncryption, Encryption};
+    use backblaze::{Client, ClientOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-keep");
@@ -482,10 +482,10 @@ async fn bucket_update_omits_default_when_unset() {
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn per_upload_encryption_overrides_bucket_default() {
-    use b2_sdk::buckets::BucketUpdate;
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::types::{DefaultServerSideEncryption, Encryption};
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::buckets::BucketUpdate;
+    use backblaze::transport::Simulator;
+    use backblaze::types::{DefaultServerSideEncryption, Encryption};
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-override");
@@ -515,7 +515,7 @@ async fn per_upload_encryption_overrides_bucket_default() {
             "override",
             bytes::Bytes::from_static(b"abc"),
             UploadOptions::default()
-                .with_customer_key(b2_sdk::encryption::SseCustomerKey::new([7; 32])),
+                .with_customer_key(backblaze::encryption::SseCustomerKey::new([7; 32])),
         )
         .await
         .unwrap();
@@ -528,7 +528,7 @@ async fn per_upload_encryption_overrides_bucket_default() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn simulator_bucket_encryption_uses_authorization_envelope_on_wire() {
-    use b2_sdk::transport::{HttpTransport, Simulator};
+    use backblaze::transport::{HttpTransport, Simulator};
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-envelope");
     let request = http::Request::post("/b2api/v4/b2_update_bucket")
@@ -556,8 +556,8 @@ async fn simulator_bucket_encryption_uses_authorization_envelope_on_wire() {
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn sse_b2_rejects_oversized_file_info_before_upload_or_start() {
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::transport::Simulator;
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-info-limit");
@@ -586,7 +586,7 @@ async fn sse_b2_rejects_oversized_file_info_before_upload_or_start() {
             )
             .await;
         assert!(
-            matches!(result, Err(ref error) if error.kind() == b2_sdk::ErrorKind::InvalidConfig)
+            matches!(result, Err(ref error) if error.kind() == backblaze::ErrorKind::InvalidConfig)
         );
         assert_eq!(sim.calls(), before);
     }
@@ -596,13 +596,13 @@ async fn sse_b2_rejects_oversized_file_info_before_upload_or_start() {
 #[test]
 #[allow(deprecated)]
 fn encryption_metadata_keeps_legacy_fields_during_migration() {
-    let metadata: b2_sdk::files::EncryptionMetadata =
+    let metadata: backblaze::files::EncryptionMetadata =
         serde_json::from_value(serde_json::json!({"mode":"SSE-B2", "algorithm":"AES256"})).unwrap();
     assert_eq!(metadata.mode.as_deref(), Some("SSE-B2"));
     assert_eq!(metadata.algorithm.as_deref(), Some("AES256"));
     assert_eq!(
         metadata.encryption,
-        b2_sdk::types::Encryption::SseB2(EncryptionAlgorithm::Aes256)
+        backblaze::types::Encryption::SseB2(EncryptionAlgorithm::Aes256)
     );
 }
 
@@ -622,8 +622,8 @@ fn encryption_migration_changelog_marks_breaking_bucket_changes() {
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #[tokio::test]
 async fn sse_b2_secure_header_limit_has_inclusive_boundary() {
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::{Client, ClientOptions, UploadOptions};
+    use backblaze::transport::Simulator;
+    use backblaze::{Client, ClientOptions, UploadOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let bucket = sim.seed("sseb2-info-boundary");
@@ -661,9 +661,9 @@ async fn sse_b2_secure_header_limit_has_inclusive_boundary() {
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn unknown_readback_cannot_become_a_bucket_write_or_send_a_request() {
-    use b2_sdk::transport::Simulator;
-    use b2_sdk::types::{DefaultServerSideEncryption, Encryption};
-    use b2_sdk::{Client, ClientOptions};
+    use backblaze::transport::Simulator;
+    use backblaze::types::{DefaultServerSideEncryption, Encryption};
+    use backblaze::{Client, ClientOptions};
     use std::sync::Arc;
     let sim = Simulator::new();
     let _client = Client::new(
@@ -681,6 +681,6 @@ async fn unknown_readback_cannot_become_a_bucket_write_or_send_a_request() {
     let readback: Encryption = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(serde_json::to_value(&readback).unwrap(), wire);
     assert!(matches!(DefaultServerSideEncryption::try_from(readback),
-        Err(ref error) if error.kind() == b2_sdk::ErrorKind::InvalidConfig));
+        Err(ref error) if error.kind() == backblaze::ErrorKind::InvalidConfig));
     assert_eq!(sim.calls(), before);
 }

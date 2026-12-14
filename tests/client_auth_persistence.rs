@@ -1,7 +1,7 @@
 #![cfg(feature = "simulator")]
-use b2_sdk::auth::{FileStore, InMemoryStore, SessionStore, SessionStoreError, StoredSession};
-use b2_sdk::transport::Simulator;
-use b2_sdk::{Client, ClientOptions};
+use backblaze::auth::{FileStore, InMemoryStore, SessionStore, SessionStoreError, StoredSession};
+use backblaze::transport::Simulator;
+use backblaze::{Client, ClientOptions};
 use std::sync::Arc;
 
 fn private_tempdir() -> tempfile::TempDir {
@@ -271,7 +271,7 @@ async fn loose_parent_fails_without_authorizing() {
     .await;
     std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let err = result.unwrap_err();
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::SessionStore);
+    assert_eq!(err.kind(), backblaze::ErrorKind::SessionStore);
     assert!(
         std::error::Error::source(&err)
             .unwrap()
@@ -296,7 +296,7 @@ fn predictable_temp_symlink_is_never_followed() {
 }
 #[tokio::test]
 async fn cached_tampered_api_host_is_not_used() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
     use bytes::Bytes;
     use http::{Request, Response};
     use std::sync::Mutex;
@@ -398,7 +398,7 @@ fn clear_removes_file_and_is_idempotent() {
 
 #[tokio::test]
 async fn expired_token_clears_before_authorize_and_saves_after() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     use std::sync::Mutex;
     #[derive(Debug, Default)]
     struct Recording {
@@ -486,7 +486,7 @@ fn separate_store_instances_never_write_torn_documents() {
 }
 #[tokio::test]
 async fn refresh_save_failure_keeps_new_in_memory_session() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
     use bytes::Bytes;
     use http::{Request, Response};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -566,7 +566,7 @@ async fn refresh_save_failure_keeps_new_in_memory_session() {
     assert_eq!(warnings.warnings.len(), 1);
     assert_eq!(
         warnings.warnings[0].operation,
-        b2_sdk::PersistenceOperation::Save
+        backblaze::PersistenceOperation::Save
     );
     assert!(std::error::Error::source(&warnings.warnings[0].error).is_some());
     client
@@ -622,7 +622,7 @@ async fn incomplete_or_unsupported_document_reauthorizes() {
 }
 #[tokio::test]
 async fn clear_failure_is_reported_but_reauthorization_succeeds() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     #[derive(Debug)]
     struct FailingClear;
     impl SessionStore for FailingClear {
@@ -664,7 +664,7 @@ async fn clear_failure_is_reported_but_reauthorization_succeeds() {
     assert_eq!(warnings.warnings.len(), 1);
     assert_eq!(
         warnings.warnings[0].operation,
-        b2_sdk::PersistenceOperation::Clear
+        backblaze::PersistenceOperation::Clear
     );
     assert!(std::error::Error::source(&warnings.warnings[0].error).is_some());
     assert_eq!(sim.calls().get("b2_authorize_account"), Some(&2));
@@ -758,7 +758,7 @@ fn clearing_a_different_key_keeps_the_cached_session() {
 #[test]
 fn public_file_session_store_alias_is_constructible() {
     let dir = private_tempdir();
-    let store = b2_sdk::FileSessionStore::new(dir.path().join("session.json"));
+    let store = backblaze::FileSessionStore::new(dir.path().join("session.json"));
     assert!(store.load("synthetic-id").unwrap().is_none());
 }
 #[test]
@@ -805,7 +805,7 @@ fn clearing_unidentifiable_cache_preserves_it_but_loose_file_is_error() {
 }
 #[tokio::test]
 async fn refresh_recovers_when_real_file_store_becomes_corrupt() {
-    use b2_sdk::transport::ScriptedFailure;
+    use backblaze::transport::ScriptedFailure;
     let dir = private_tempdir();
     let path = dir.path().join("session.json");
     let store = Arc::new(FileStore::new(&path));

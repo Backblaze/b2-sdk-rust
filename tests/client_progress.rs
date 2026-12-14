@@ -1,13 +1,13 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 
-use b2_sdk::files::download::DownloadOptions;
-use b2_sdk::transport::Simulator;
-use b2_sdk::{Client, ClientOptions, UploadOptions, UploadStream};
+use backblaze::files::download::DownloadOptions;
+use backblaze::transport::Simulator;
+use backblaze::{Client, ClientOptions, UploadOptions, UploadStream};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use std::sync::{Arc, Mutex};
 
-async fn setup() -> (Client, b2_sdk::types::BucketId) {
+async fn setup() -> (Client, backblaze::types::BucketId) {
     let sim = Simulator::new();
     let bucket = sim.seed("progress-test");
     let client = Client::new(
@@ -99,7 +99,7 @@ async fn download_progress_reports_clipped_range_and_terminal_bytes() {
 
 #[tokio::test]
 async fn parallel_download_reports_only_emitted_bytes() {
-    use b2_sdk::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
+    use backblaze::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
     let (client, bucket) = setup().await;
     let file = client
         .files()
@@ -176,7 +176,7 @@ async fn terminal_progress_is_emitted_for_pre_response_errors() {
     let (client, _) = setup().await;
     let calls = Arc::new(Mutex::new(Vec::new()));
     let output = calls.clone();
-    let id = b2_sdk::types::FileId::new("missing-id").unwrap();
+    let id = backblaze::types::FileId::new("missing-id").unwrap();
     let result = client
         .files()
         .download_by_id(
@@ -227,7 +227,7 @@ async fn panicking_progress_callback_does_not_fail_upload() {
 
 #[tokio::test(start_paused = true)]
 async fn multipart_retry_does_not_double_count_consumed_bytes() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response, StatusCode};
     use std::sync::atomic::{AtomicBool, Ordering};
     #[derive(Debug)]
@@ -304,7 +304,7 @@ async fn multipart_retry_does_not_double_count_consumed_bytes() {
 
 #[tokio::test]
 async fn slow_callback_does_not_block_upload_io() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response};
     use std::sync::atomic::{AtomicBool, Ordering};
     #[derive(Debug)]
@@ -428,7 +428,7 @@ async fn concurrent_parts_deliver_serial_monotonic_progress() {
 
 #[tokio::test]
 async fn cancelling_upload_eventually_emits_terminal_progress() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response};
     use std::sync::atomic::{AtomicUsize, Ordering};
     #[derive(Debug)]
@@ -509,8 +509,8 @@ async fn cancelling_upload_eventually_emits_terminal_progress() {
 
 #[tokio::test]
 async fn trailing_sha1_bytes_do_not_count_as_progress() {
-    use b2_sdk::UploadBody;
-    use b2_sdk::transport::{BoxFuture, RequestBody};
+    use backblaze::UploadBody;
+    use backblaze::transport::{BoxFuture, RequestBody};
     struct KnownWithoutDigest;
     impl UploadBody for KnownWithoutDigest {
         fn len(&self) -> Option<u64> {
@@ -548,7 +548,7 @@ async fn trailing_sha1_bytes_do_not_count_as_progress() {
 
 #[tokio::test]
 async fn progress_callback_can_reenter_client() {
-    use b2_sdk::buckets::BucketFilter;
+    use backblaze::buckets::BucketFilter;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let (client, bucket) = setup().await;
     let callback_client = client.clone();
@@ -694,7 +694,7 @@ async fn known_empty_upload_emits_one_terminal_callback() {
 
 #[tokio::test]
 async fn download_missing_length_reports_terminal_error() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
     use http::{Request, Response};
     #[derive(Debug)]
     struct MissingLength(Simulator);
@@ -733,25 +733,25 @@ async fn download_missing_length_reports_terminal_error() {
     let result = client
         .files()
         .download_by_id(
-            &b2_sdk::types::FileId::new("id").unwrap(),
+            &backblaze::types::FileId::new("id").unwrap(),
             DownloadOptions::default()
                 .with_progress(move |done, total| output.lock().unwrap().push((done, total))),
         )
         .await;
-    assert!(matches!(result, Err(ref error) if error.kind() == b2_sdk::ErrorKind::StreamIo));
+    assert!(matches!(result, Err(ref error) if error.kind() == backblaze::ErrorKind::StreamIo));
     assert_eq!(*events.lock().unwrap(), [(0, None)]);
 }
 
 #[tokio::test]
 async fn parallel_pre_response_error_emits_unknown_terminal() {
-    use b2_sdk::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
+    use backblaze::files::parallel::{ParallelDownloadOptions, ParallelDownloadTarget};
     let (client, _) = setup().await;
     let events = Arc::new(Mutex::new(Vec::new()));
     let output = events.clone();
     let result = client
         .files()
         .parallel_download(
-            ParallelDownloadTarget::Id(b2_sdk::types::FileId::new("missing").unwrap()),
+            ParallelDownloadTarget::Id(backblaze::types::FileId::new("missing").unwrap()),
             ParallelDownloadOptions::default()
                 .with_progress(move |done, total| output.lock().unwrap().push((done, total))),
         )
@@ -794,7 +794,7 @@ async fn whole_object_download_reports_content_length_total() {
 
 #[tokio::test(start_paused = true)]
 async fn single_upload_retry_does_not_double_count_consumed_bytes() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response, StatusCode};
     use std::sync::atomic::{AtomicBool, Ordering};
     #[derive(Debug)]
@@ -867,7 +867,7 @@ async fn single_upload_retry_does_not_double_count_consumed_bytes() {
 
 #[test]
 fn file_upload_progress_does_not_hold_tokio_blocking_pool() {
-    use b2_sdk::files::upload::UploadFile;
+    use backblaze::files::upload::UploadFile;
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), b"file payload").unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -899,7 +899,7 @@ fn file_upload_progress_does_not_hold_tokio_blocking_pool() {
 
 #[tokio::test]
 async fn checksum_error_waits_for_terminal_progress_before_returning() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, ResponseBody, TransportError};
     use http::{Request, Response};
     #[derive(Debug)]
     struct BadChecksum(Simulator);
@@ -928,7 +928,7 @@ async fn checksum_error_waits_for_terminal_progress_before_returning() {
         }
         fn execute_upload(
             &self,
-            req: Request<b2_sdk::transport::RequestBody>,
+            req: Request<backblaze::transport::RequestBody>,
         ) -> BoxFuture<'_, Result<Response<Bytes>, TransportError>> {
             self.0.execute_upload(req)
         }
@@ -990,5 +990,5 @@ async fn checksum_error_waits_for_terminal_progress_before_returning() {
         .unwrap()
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ChecksumMismatch);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ChecksumMismatch);
 }

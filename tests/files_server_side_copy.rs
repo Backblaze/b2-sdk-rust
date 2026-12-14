@@ -1,13 +1,13 @@
 #![cfg(feature = "unstable-data-plane")]
 #[cfg(feature = "reqwest-backend")]
-use b2_sdk::ErrorKind;
-use b2_sdk::files::copy::CopyMetadata;
+use backblaze::ErrorKind;
+use backblaze::files::copy::CopyMetadata;
 #[cfg(feature = "reqwest-backend")]
-use b2_sdk::files::copy::CopyOptions;
+use backblaze::files::copy::CopyOptions;
 #[cfg(feature = "reqwest-backend")]
-use b2_sdk::types::{BucketId, FileId};
+use backblaze::types::{BucketId, FileId};
 #[cfg(feature = "reqwest-backend")]
-use b2_sdk::{Client, ClientOptions};
+use backblaze::{Client, ClientOptions};
 #[cfg(feature = "reqwest-backend")]
 use serde_json::Value;
 use std::collections::BTreeMap;

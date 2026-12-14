@@ -89,7 +89,7 @@ fn bucket_update_rejects_external_struct_literals() {
 
 #[test]
 fn bucket_update_default_supports_public_field_assignment() {
-    let mut update = b2_sdk::buckets::BucketUpdate::default();
+    let mut update = backblaze::buckets::BucketUpdate::default();
     update.if_revision_is = Some(7);
     assert_eq!(update.if_revision_is, Some(7));
     #[cfg(feature = "unstable-data-plane")]

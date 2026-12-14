@@ -104,8 +104,8 @@ impl CopyOptions {
     /// Copy only this inclusive range.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyOptions, range: CopyRange) {
     /// let options = options.with_range(range);
     /// # let _ = options;
@@ -118,8 +118,8 @@ impl CopyOptions {
     /// Select the metadata directive.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyOptions, metadata: CopyMetadata) {
     /// let options = options.with_metadata(metadata);
     /// # let _ = options;
@@ -133,8 +133,8 @@ impl CopyOptions {
     /// If both the key and this argument carry an ID, they must match.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyOptions, key: SseCustomerKey, key_id: Option<String>) {
     /// let options = options.with_source_sse(key, key_id);
     /// # let _ = options;
@@ -147,8 +147,8 @@ impl CopyOptions {
     /// Encrypt the destination with Backblaze-managed AES256 encryption.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyOptions) {
     /// let options = options.with_destination_sse_b2();
     /// # let _ = options;
@@ -162,8 +162,8 @@ impl CopyOptions {
     /// If both the key and this argument carry an ID, they must match.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyOptions, key: SseCustomerKey, key_id: Option<String>) {
     /// let options = options.with_destination_sse(key, key_id);
     /// # let _ = options;
@@ -186,8 +186,8 @@ impl CopyPartOptions {
     /// Supply the customer key used to encrypt the source version.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyPartOptions, key: SseCustomerKey) {
     /// let options = options.with_source_sse(key);
     /// # let _ = options;
@@ -200,8 +200,8 @@ impl CopyPartOptions {
     /// Supply the customer key used to start the destination large file.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyPartOptions, key: SseCustomerKey) {
     /// let options = options.with_destination_sse(key);
     /// # let _ = options;
@@ -214,8 +214,8 @@ impl CopyPartOptions {
     /// Copy only this inclusive range.
     ///
     /// ```
-    /// # use b2_sdk::files::copy::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::files::copy::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: CopyPartOptions, range: CopyRange) {
     /// let options = options.with_range(range);
     /// # let _ = options;

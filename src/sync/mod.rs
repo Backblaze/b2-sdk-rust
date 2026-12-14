@@ -73,8 +73,8 @@ impl SyncOptions {
     /// Set the comparison mode. Setting different modes is invalid.
     ///
     /// ```
-    /// # use b2_sdk::sync::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::sync::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: SyncOptions, mode: Comparator) {
     /// let options = options.with_compare(mode);
     /// # let _ = options;
@@ -93,8 +93,8 @@ impl SyncOptions {
     /// plus caller-owned source chunks and small request metadata.
     ///
     /// ```
-    /// # use b2_sdk::sync::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::sync::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: SyncOptions, limit: usize) {
     /// let options = options.with_concurrency(limit);
     /// # let _ = options;
@@ -109,8 +109,8 @@ impl SyncOptions {
     /// Set the cooperative cancellation handle.
     ///
     /// ```
-    /// # use b2_sdk::sync::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::sync::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: SyncOptions, handle: SyncCancellation) {
     /// let options = options.with_cancellation(handle);
     /// # let _ = options;
@@ -124,8 +124,8 @@ impl SyncOptions {
     /// Report the planned changes without writing to B2.
     ///
     /// ```
-    /// # use b2_sdk::sync::*;
-    /// # use b2_sdk::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
+    /// # use backblaze::sync::*;
+    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
     /// # fn configure(options: SyncOptions, enabled: bool) {
     /// let options = options.with_dry_run(enabled);
     /// # let _ = options;
@@ -650,8 +650,8 @@ fn io_error(message: &'static str, error: std::io::Error) -> crate::Error {
 /// appear in [`SyncResult::unverified`].
 ///
 /// ```no_run
-/// # async fn example(client: &b2_sdk::Client, bucket: &b2_sdk::types::BucketId) -> Result<(), b2_sdk::SyncError> {
-/// use b2_sdk::{sync, Comparator, SyncCancellation, SyncOptions};
+/// # async fn example(client: &backblaze::Client, bucket: &backblaze::types::BucketId) -> Result<(), backblaze::SyncError> {
+/// use backblaze::{sync, Comparator, SyncCancellation, SyncOptions};
 /// let cancellation = SyncCancellation::new();
 /// let options = SyncOptions::default().with_compare(Comparator::Sha1).with_dry_run(true)
 ///     .with_concurrency(1).with_cancellation(cancellation.clone());

@@ -1,4 +1,4 @@
-use b2_sdk::files::EncryptionMetadata;
+use backblaze::files::EncryptionMetadata;
 
 fn fingerprint(metadata: EncryptionMetadata) {
     let _ = metadata.customer_key_md5;

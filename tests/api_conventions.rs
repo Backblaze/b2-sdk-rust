@@ -1,8 +1,8 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::auth::SessionStoreError;
-use b2_sdk::notifications::WebhookError;
-use b2_sdk::types::{BucketId, BucketName, Sha1Digest};
-use b2_sdk::{Error, ErrorKind};
+use backblaze::auth::SessionStoreError;
+use backblaze::notifications::WebhookError;
+use backblaze::types::{BucketId, BucketName, Sha1Digest};
+use backblaze::{Error, ErrorKind};
 use std::error::Error as _;
 
 #[test]
@@ -66,7 +66,7 @@ fn session_conversion_preserves_classification_and_source() {
 
 #[test]
 fn webhook_accessors_follow_field_names() {
-    use b2_sdk::buckets::notifications::{CustomHeader, WebhookTarget};
+    use backblaze::buckets::notifications::{CustomHeader, WebhookTarget};
     let target = WebhookTarget::new("https://example.com/events")
         .with_custom_headers(vec![CustomHeader::new("X-App", "value")])
         .with_signing_secret("secret")

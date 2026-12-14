@@ -1,7 +1,7 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 //! Public one-shot stream contracts with the offline simulator.
-use b2_sdk::transport::Simulator;
-use b2_sdk::{
+use backblaze::transport::Simulator;
+use backblaze::{
     Client, ClientOptions, ErrorKind, UploadBody, UploadOptions, UploadStream, UploadVerification,
 };
 use bytes::Bytes;
@@ -99,7 +99,7 @@ async fn one_shot_stream_read_failure_is_not_retried() {
 
 #[tokio::test]
 async fn uneven_stream_chunks_produce_exact_part_headers_and_ordered_finish() {
-    use b2_sdk::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
+    use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, TransportError};
     use http::{Request, Response};
     use std::sync::Mutex;
     #[derive(Debug)]
@@ -203,7 +203,7 @@ async fn supplied_digest_on_one_shot_stream_is_recorded_and_verified() {
     .await
     .unwrap();
     let digest =
-        b2_sdk::types::Sha1Digest::from_hex("e54bfd5abbbbbaa8e16fc4313d7078b1b31fcf69").unwrap();
+        backblaze::types::Sha1Digest::from_hex("e54bfd5abbbbbaa8e16fc4313d7078b1b31fcf69").unwrap();
     let source = UploadStream::new(futures_util::stream::once(async {
         Ok(Bytes::from(vec![23; 5_000_001]))
     }));

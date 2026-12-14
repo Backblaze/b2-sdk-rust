@@ -1,8 +1,8 @@
 #![cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 #![allow(clippy::field_reassign_with_default)]
 
-use b2_sdk::buckets::default_lock::{DefaultRetention, RetentionPeriod};
-use b2_sdk::types::RetentionMode;
+use backblaze::buckets::default_lock::{DefaultRetention, RetentionPeriod};
+use backblaze::types::RetentionMode;
 use serde_json::json;
 
 #[test]
@@ -26,13 +26,13 @@ fn bucket_default_lock_r5_invalid_period_rejected() {
             DefaultRetention::new(RetentionMode::Governance, period)
                 .unwrap_err()
                 .kind(),
-            b2_sdk::ErrorKind::InvalidConfig
+            backblaze::ErrorKind::InvalidConfig
         );
     }
 }
 
-use b2_sdk::buckets::default_lock::RetentionUpdate;
-use b2_sdk::buckets::{BucketCreate, BucketUpdate};
+use backblaze::buckets::default_lock::RetentionUpdate;
+use backblaze::buckets::{BucketCreate, BucketUpdate};
 #[test]
 fn bucket_default_lock_r1_create_sends_file_lock_enabled() {
     let attrs = BucketCreate {
@@ -80,14 +80,14 @@ fn bucket_default_lock_r3_keep_omits_clear_sends_null_mode() {
 
 #[test]
 fn bucket_default_lock_r4_parses_compliance_null_hidden_unknown() {
-    use b2_sdk::buckets::default_lock::FileLockRead;
+    use backblaze::buckets::default_lock::FileLockRead;
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/list_buckets_full_settings.json")).unwrap();
     let base = fixture["buckets"][0].clone();
     let bucket = |envelope: serde_json::Value| {
         let mut value = base.clone();
         value["fileLockConfiguration"] = envelope;
-        serde_json::from_value::<b2_sdk::buckets::Bucket>(value).unwrap()
+        serde_json::from_value::<backblaze::buckets::Bucket>(value).unwrap()
     };
     let value = bucket(
         json!({"isClientAuthorizedToRead":true,"value":{"isFileLockEnabled":true,"defaultRetention":{"mode":"compliance","period":{"duration":7,"unit":"days"}}}}),
@@ -129,8 +129,8 @@ fn bucket_default_lock_r4_parses_compliance_null_hidden_unknown() {
     );
 }
 
-use b2_sdk::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::Value;
@@ -217,7 +217,7 @@ async fn setup() -> (Client, Arc<Capture>) {
 }
 #[tokio::test]
 async fn object_lock_simulator_create_and_retention_updates() {
-    use b2_sdk::buckets::default_lock::FileLockRead;
+    use backblaze::buckets::default_lock::FileLockRead;
     let (client, capture) = setup().await;
     let created = client
         .buckets()
@@ -324,7 +324,7 @@ async fn bucket_default_lock_r6_no_disable_and_locked_update_omits_flag() {
 }
 #[tokio::test]
 async fn object_lock_enable_reads_unlocked_and_sends_true() {
-    use b2_sdk::buckets::default_lock::FileLockRead;
+    use backblaze::buckets::default_lock::FileLockRead;
     let (client, capture) = setup().await;
     let id = capture.simulator.seed("enable-lock");
     let bucket = client
@@ -366,7 +366,7 @@ async fn object_lock_hidden_or_failed_read_prevents_enable_update() {
             })
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::ObjectLockUnreadable);
+        assert_eq!(error.kind(), backblaze::ErrorKind::ObjectLockUnreadable);
         let calls = capture.calls.lock().unwrap();
         assert_eq!(calls.len(), 1);
         assert!(calls[0].0.ends_with("b2_list_buckets"));
@@ -388,7 +388,7 @@ async fn bucket_default_lock_r7_service_error_code() {
         })
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Api);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Api);
     assert_eq!(error.b2_code(), Some("file_lock_not_enabled"));
     assert!(error.to_string().contains("Object Lock not enabled"));
     assert!(
@@ -418,7 +418,7 @@ async fn deserialized_invalid_retention_is_rejected_before_transport() {
             })
             .await
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert!(capture.calls.lock().unwrap().is_empty());
 }
@@ -444,7 +444,7 @@ async fn object_lock_enable_honors_caller_revision() {
         assert_eq!(calls[1].1["ifRevisionIs"], 0);
     }
     let bucket = client.buckets().get("lock-stale").await.unwrap();
-    let b2_sdk::buckets::default_lock::FileLockRead::Visible(lock) =
+    let backblaze::buckets::default_lock::FileLockRead::Visible(lock) =
         bucket.typed_file_lock_configuration().unwrap()
     else {
         panic!("expected lock state")
@@ -505,10 +505,10 @@ async fn object_lock_read_failure_preserves_service_error_as_source() {
         })
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ObjectLockUnreadable);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ObjectLockUnreadable);
     let source = error
         .source()
-        .and_then(|source| source.downcast_ref::<b2_sdk::Error>())
+        .and_then(|source| source.downcast_ref::<backblaze::Error>())
         .expect("original B2 error retained");
     assert_eq!(
         (source.status(), source.b2_code()),
@@ -559,11 +559,11 @@ async fn object_lock_read_failure_preserves_transient_retry_classification() {
         })
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::ObjectLockUnreadable);
+    assert_eq!(error.kind(), backblaze::ErrorKind::ObjectLockUnreadable);
     assert!(!error.is_retryable());
     let source = error
         .source()
-        .and_then(|source| source.downcast_ref::<b2_sdk::Error>())
+        .and_then(|source| source.downcast_ref::<backblaze::Error>())
         .expect("original B2 error retained");
     assert_eq!(
         (source.status(), source.b2_code()),

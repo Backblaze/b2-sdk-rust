@@ -1,7 +1,7 @@
 #![cfg(feature = "unstable-data-plane")]
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::{BucketId, FileAction};
-use b2_sdk::{Client, ClientOptions};
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::{BucketId, FileAction};
+use backblaze::{Client, ClientOptions};
 use bytes::Bytes;
 use http::{Request, Response};
 use serde_json::{Value, json};
@@ -82,7 +82,7 @@ async fn malformed_hide_marker_is_a_serialization_error() {
     )])
     .await;
     let error = client.files().hide(&bucket, "name").await.unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(error.to_string().contains("parsing hide response"));
     assert_eq!(mock.calls.lock().unwrap().len(), 1);
 }
@@ -90,8 +90,16 @@ async fn malformed_hide_marker_is_a_serialization_error() {
 #[tokio::test]
 async fn reveal_stops_after_a_listing_error_or_malformed_page() {
     for (status, page, kind) in [
-        (403, json!({"code":"unauthorized"}), b2_sdk::ErrorKind::Api),
-        (200, json!({"files":null}), b2_sdk::ErrorKind::Serialization),
+        (
+            403,
+            json!({"code":"unauthorized"}),
+            backblaze::ErrorKind::Api,
+        ),
+        (
+            200,
+            json!({"files":null}),
+            backblaze::ErrorKind::Serialization,
+        ),
     ] {
         let (client, mock, bucket) = setup(vec![(status, page)]).await;
         let error = client.files().reveal(&bucket, "name").await.unwrap_err();
@@ -119,7 +127,7 @@ async fn hide_uses_request_name_when_response_omits_it() {
     );
 }
 
-use b2_sdk::files::hide::Revealed;
+use backblaze::files::hide::Revealed;
 fn marker(name: &str, id: &str) -> Value {
     json!({"fileName":name,"fileId":id,"action":"hide","uploadTimestamp":123})
 }
@@ -291,7 +299,7 @@ async fn hide_rejects_non_marker_response() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::Serialization
+        backblaze::ErrorKind::Serialization
     );
 }
 
@@ -311,7 +319,7 @@ async fn reveal_unknown_newest_action_never_deletes() {
             .await
             .unwrap_err()
             .kind(),
-        b2_sdk::ErrorKind::Serialization
+        backblaze::ErrorKind::Serialization
     );
     assert_eq!(mock.calls.lock().unwrap().len(), 1);
 }

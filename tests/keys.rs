@@ -1,10 +1,10 @@
 #![cfg(feature = "unstable-data-plane")]
 //! Key creation contract, driven through the public client and a scripted transport.
-use b2_sdk::Client;
-use b2_sdk::client::ClientOptions;
-use b2_sdk::keys::CreateKeyOptions;
-use b2_sdk::transport::{BoxFuture, HttpTransport, TransportError};
-use b2_sdk::types::{ApplicationKeyId, Capability};
+use backblaze::Client;
+use backblaze::client::ClientOptions;
+use backblaze::keys::CreateKeyOptions;
+use backblaze::transport::{BoxFuture, HttpTransport, TransportError};
+use backblaze::types::{ApplicationKeyId, Capability};
 use bytes::Bytes;
 use http::{Request, Response};
 use std::sync::{Arc, Mutex};
@@ -106,13 +106,13 @@ async fn lifetime_valid_bounds_and_invalid_options_send_nothing() {
             .with_lifetime(duration)
             .build()
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     let error = CreateKeyOptions::builder(vec![])
         .with_name_prefix("x/")
         .build()
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert_eq!(mock.calls.lock().unwrap().len(), count);
 }
 
@@ -223,7 +223,7 @@ async fn repeated_key_cursor_errors_for_nonempty_and_empty_pages() {
             .expect("listing must finish polling")
             .unwrap()
             .unwrap_err();
-        assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+        assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
         assert!(format!("{error}").contains("did not advance"));
         assert!(stream.next().await.is_none());
         let requests = mock.requests.lock().unwrap();
@@ -234,7 +234,7 @@ async fn repeated_key_cursor_errors_for_nonempty_and_empty_pages() {
 
 #[tokio::test]
 async fn delete_by_id_and_not_found() {
-    use b2_sdk::types::ApplicationKeyId;
+    use backblaze::types::ApplicationKeyId;
     #[derive(Debug, Default)]
     struct DeleteMock {
         requests: Mutex<Vec<serde_json::Value>>,
@@ -316,7 +316,7 @@ fn expiry_maps_null_absent_zero_and_millis() {
         if let Some(value) = field {
             data["expirationTimestamp"] = value;
         }
-        let key: b2_sdk::keys::Key = serde_json::from_value(data).unwrap();
+        let key: backblaze::keys::Key = serde_json::from_value(data).unwrap();
         assert_eq!(key.expiration_timestamp.map(|v| v.0), expected);
     }
 }
@@ -335,13 +335,13 @@ async fn list_page_size_zero_rejected_before_request() {
         Ok(_) => panic!("zero size accepted"),
         Err(e) => e,
     };
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::InvalidConfig);
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(mock.calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn single_bucket_scope_and_prefix_are_encoded_for_v3() {
-    use b2_sdk::types::BucketId;
+    use backblaze::types::BucketId;
     let mock = Arc::new(Mock::default());
     let client = Client::new(
         "key-id",
@@ -410,7 +410,7 @@ async fn list_page_defaults_clamps_and_empty_cursor_terminates() {
 
 #[tokio::test]
 async fn key_operations_are_send() {
-    use b2_sdk::types::ApplicationKeyId;
+    use backblaze::types::ApplicationKeyId;
     use futures_util::StreamExt;
     let client = Client::new(
         "key-id",
@@ -449,7 +449,7 @@ async fn key_operations_are_send() {
 
 #[test]
 fn listed_key_ignores_unexpected_secret_and_never_formats_it() {
-    let key: b2_sdk::keys::Key = serde_json::from_str(r#"{"applicationKeyId":"key-id","keyName":"robot","capabilities":["readFiles"],"applicationKey":"unexpected-secret-canary"}"#).unwrap();
+    let key: backblaze::keys::Key = serde_json::from_str(r#"{"applicationKeyId":"key-id","keyName":"robot","capabilities":["readFiles"],"applicationKey":"unexpected-secret-canary"}"#).unwrap();
     assert_eq!(key.application_key_id.as_str(), "key-id");
     assert!(!format!("{key:?}").contains("unexpected-secret-canary"));
 }
@@ -483,7 +483,7 @@ async fn malformed_creation_response_does_not_expose_secret() {
         .create("robot", CreateKeyOptions::builder(vec![]).build().unwrap())
         .await
         .unwrap_err();
-    assert_eq!(err.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(err.kind(), backblaze::ErrorKind::Serialization);
     assert!(!format!("{err:?} {err}").contains("secret-canary"));
 }
 
@@ -491,7 +491,7 @@ async fn malformed_creation_response_does_not_expose_secret() {
 fn list_fixture_parses_metadata_without_exposing_secret() {
     let value: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/v4/list_keys_b2.json")).unwrap();
-    let key: b2_sdk::keys::Key = serde_json::from_value(value["keys"][0].clone()).unwrap();
+    let key: backblaze::keys::Key = serde_json::from_value(value["keys"][0].clone()).unwrap();
     assert_eq!(key.application_key_id.as_str(), "00512f95cf4dcf0000000004y");
     assert_eq!(key.key_name, "all-bucket-key");
     assert_eq!(key.expiration_timestamp, None);
@@ -635,7 +635,7 @@ async fn key_listing_rejects_cycle_through_empty_pages() {
         .await
         .unwrap();
     let error = result.unwrap().unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
     assert!(format!("{error}").contains("did not advance"));
     assert!(stream.next().await.is_none());
     assert!(mock.pages.lock().unwrap().is_empty());
@@ -692,12 +692,12 @@ async fn key_creation_reports_provider_denial_and_malformed_reads_fail_decoding(
     futures_util::pin_mut!(pages);
     assert_eq!(
         pages.next().await.unwrap().unwrap_err().kind(),
-        b2_sdk::ErrorKind::Serialization
+        backblaze::ErrorKind::Serialization
     );
     assert!(pages.next().await.is_none());
     let error = keys
         .delete(&ApplicationKeyId::new("key-id").unwrap())
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), b2_sdk::ErrorKind::Serialization);
+    assert_eq!(error.kind(), backblaze::ErrorKind::Serialization);
 }
