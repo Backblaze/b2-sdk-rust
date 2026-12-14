@@ -1,5 +1,0 @@
-kind: Changed
-body: >-
-  The crate publishes as `backblaze` (was `b2-sdk`); import it with `use
-  backblaze::...`. The `User-Agent` sent on requests is unaffected and
-  remains `b2-sdk/<version>`.
