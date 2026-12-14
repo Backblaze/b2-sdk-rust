@@ -749,6 +749,17 @@ fn repeated_credentials_are_deduplicated_before_redaction() {
 }
 
 #[test]
+fn add_credential_preserves_printable_characters_when_filtering_controls() {
+    use super::Credential;
+    use std::collections::HashSet;
+    use zeroize::Zeroizing;
+
+    let mut credentials = HashSet::new();
+    super::add_credential("a\nb", &mut credentials);
+    assert!(credentials.contains(&Credential(Zeroizing::new("ab".to_owned()))));
+}
+
+#[test]
 fn repeated_overlapping_credential_output_is_preserved() {
     let credentials = vec![
         zeroize::Zeroizing::new("abc".to_owned()),

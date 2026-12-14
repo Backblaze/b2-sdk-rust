@@ -22,6 +22,21 @@ async fn raw(
     sim.execute(b.body(body.into()).unwrap()).await.unwrap()
 }
 
+#[tokio::test]
+async fn simulator_download_rejects_non_get_or_head_methods() {
+    let sim = Simulator::new();
+    let denied = raw(
+        &sim,
+        "POST",
+        "/file/any-bucket/any-file",
+        &[("authorization", TOKEN)],
+        "",
+    )
+    .await;
+    assert_eq!(denied.status(), 405);
+    assert_eq!(code(&denied), "method_not_allowed");
+}
+
 async fn api(sim: &Simulator, op: &str, body: Value) -> Response<Bytes> {
     raw(
         sim,
