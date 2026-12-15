@@ -126,6 +126,13 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             # O_PATH makes this guard substitution equivalent on Linux; macOS tests it.
             scope+=(-E '^src/auth/store\.rs:[0-9]+:[0-9]+: replace match guard error\.kind\(\) == std::io::ErrorKind::PermissionDenied with true in restore_parent_mode$')
+            # These mutants turn the redaction loop counter into a non-progressing
+            # step, so the `while index < text.len()` loop never terminates while it
+            # keeps pushing to `output`. The result is unbounded memory growth that
+            # OOM-kills the runner before --timeout can fire, so the scenario has no
+            # observable outcome to catch. Exclude the whole family (robust to line
+            # shifts) rather than let it reclaim the VM mid-shard.
+            scope+=(-E '^src/error\.rs:[0-9]+:[0-9]+: replace \+= with (-=|\*=) in redact_response_message$')
           fi
           if [[ "$RUNNER_OS" == macOS ]]; then
             # Exercise the native Unix permission path. Linux tests its own O_PATH helper.
