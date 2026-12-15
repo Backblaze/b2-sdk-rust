@@ -125,8 +125,7 @@ holding, and the code owner approving the release PR confirms the fix is in it.
 5. Open a PR with Context, Changes and Verification, including the changelog section and the
    `make release-check` output; leave out any advisory ids until they are published. A human
    code owner approves and merges it.
-6. After it merges, check that the **Mutations** workflow triggered by the batched release notes passed
-   for the release PR's merge commit, then tag that exact commit:
+6. After it merges, tag that exact commit:
 
    ```bash
    (
@@ -135,12 +134,16 @@ holding, and the code owner approving the release PR confirms the fix is in it.
      sha=$(gh pr view <release-pr-number> --json mergeCommit --jq .mergeCommit.oid)
      git log -1 --oneline "$sha"   # must be the reviewed release commit
      git fetch origin main --tags
-     scripts/require-mutation-run.sh "$sha"
      git tag -a vX.Y.Z -m "vX.Y.Z" "$sha"
      make release-tag-check TAG=vX.Y.Z
      git push origin refs/tags/vX.Y.Z
    )
    ```
+
+   The full **Mutations** sweep is advisory for the release, not a gate: it runs on a schedule
+   and on demand (`workflow_dispatch`), and its findings are tracked and fixed as ordinary work.
+   The `mutation-diff` check still runs on every PR. Restoring the full-sweep gate once the
+   sharded run is reliable is tracked in #290.
 
    `make release-tag-check` must run from the trusted `main` checkout with current `origin/main`.
    The CI gate checks the push event's peeled commit against the tag target. When the event
