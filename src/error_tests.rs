@@ -817,6 +817,24 @@ fn empty_credential_value_mid_message_is_redacted() {
 }
 
 #[test]
+fn redaction_loop_terminates_when_a_covered_range_ends_on_a_64_boundary() {
+    // Regression for a cargo-mutants-found gap: the inner loop's bound check must stop
+    // at `index == text.len()`, not read one bit past it. `RedactionBits` allocates one
+    // u64 word per 64 bits, so when text.len() is an exact multiple of 64 there is no
+    // word covering index `text.len()` at all — reading past the bound there panics
+    // instead of silently returning false, unlike a non-aligned length. A credential
+    // match that ends exactly at the (64-aligned) end of the text exercises that exact
+    // boundary: the loop's last step must see the covered range end and stop cleanly.
+    let credentials = vec![zeroize::Zeroizing::new("SECRET".to_owned())];
+    let text = format!("{}{}", "a".repeat(58), "SECRET");
+    assert_eq!(text.len(), 64);
+    assert_eq!(
+        super::redact_response_message(&text, &credentials),
+        format!("{}[REDACTED]", "a".repeat(58))
+    );
+}
+
+#[test]
 fn redaction_bitset_uses_one_word_per_64_bits() {
     for len in [0_usize, 1, 63, 64, 65, 129] {
         let mut bits = super::RedactionBits::new(len);
