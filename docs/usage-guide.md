@@ -1,6 +1,6 @@
 # How to Use the Backblaze B2 Rust SDK
 
-**DRAFT for documentation-writer review.** This guide describes crate version **0.1.0**, pinned to SDK source commit `56ecf54523c681266ee9f43aa04b3427a68a74d5` on main. The crate is pre-release; its data-plane surface is behind the off-by-default `unstable-data-plane` feature. Review this draft before publication and refresh the version and source pin when the SDK changes.
+**DRAFT for documentation-writer review.** This guide describes crate version **0.1.0**, pinned to SDK source commit `56ecf54523c681266ee9f43aa04b3427a68a74d5` on main. The crate is published on [crates.io](https://crates.io/crates/backblaze); its data-plane surface is behind the off-by-default `unstable-data-plane` feature. Review this draft before publication and refresh the version and source pin when the SDK changes.
 
 The Backblaze B2 Rust SDK uses the B2 Native API. Create an asynchronous `Client` with an application key ID, application key and `ClientOptions`; the constructor authorizes or restores a session, and the client shares that session across its service clients. Operations return `Result`, and transfers run on Tokio. The SDK is maintained in [backblaze-labs/b2-sdk-rust](https://github.com/backblaze-labs/b2-sdk-rust).
 
@@ -16,11 +16,11 @@ Use a private bucket dedicated to experiments and a scoped application key. Crea
 
 ## Install the SDK
 
-Until the crate is published, add a path dependency to your application's Cargo.toml: `b2-sdk = { path = "../b2-sdk-rust", features = ["unstable-data-plane"] }`. Adjust the path to the checkout. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
+Add the crate from crates.io: `backblaze = { version = "0.1", features = ["unstable-data-plane"] }`. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
 
 The default `reqwest-backend` feature supplies HTTP transport. See [Cargo.toml](../Cargo.toml) for feature definitions.
 
-For an application using these examples, enable Tokio’s `macros`, `rt-multi-thread`, and `io-util` features. Add `futures-util` to consume listing streams and `bytes` when constructing an in-memory body. The `simulator` feature is separate and intended for offline testing. Resolve the dependency to the pinned revision when you need reproducible behavior; a path dependency follows your local checkout.
+For an application using these examples, enable Tokio’s `macros`, `rt-multi-thread`, and `io-util` features. Add `futures-util` to consume listing streams and `bytes` when constructing an in-memory body. The `simulator` feature is separate and intended for offline testing.
 
 ## Make your first transfer
 
