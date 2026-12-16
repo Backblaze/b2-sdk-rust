@@ -1,0 +1,2 @@
+kind: Fixed
+body: Remove the AI review workflow, which skipped both review jobs because its required API key is not configured.
