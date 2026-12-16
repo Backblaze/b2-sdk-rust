@@ -11,6 +11,14 @@ Release preparation and signing instructions are in [RELEASE.md](RELEASE.md).
 
 Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until the next release. Add one with `make changelog-new` (see [CONTRIBUTING.md](CONTRIBUTING.md#changelog-entries)).
 
+## [0.1.1] - 2026-12-16
+
+### Fixed
+
+- Published crates now include the JSON fixtures needed by their unit tests, so `cargo test` on an extracted crate compiles and runs.
+
+[0.1.1]: https://github.com/backblaze-labs/b2-sdk-rust/compare/v0.1.0...v0.1.1
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
