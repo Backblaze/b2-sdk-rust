@@ -67,7 +67,15 @@ mod workflows {
         futures_util::pin_mut!(stream);
         while let Some(entry) = stream.next().await {
             match entry? {
-                FileEntry::File(file) => println!("{}", file.file_name),
+                FileEntry::File(file) => {
+                    let time = u64::try_from(file.upload_timestamp.0).ok().and_then(|ms| {
+                        std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_millis(ms))
+                    });
+                    println!(
+                        "{}: {} bytes, uploaded {:?}",
+                        file.file_name, file.content_length, time
+                    );
+                }
                 FileEntry::Folder(name) => println!("folder: {name}"),
                 _ => {}
             }
@@ -204,8 +212,154 @@ mod workflows {
         Client::new(id, key, options).await
     }
     // END session
+
+    // BEGIN scoped_key
+    async fn scoped_key(client: &Client, bucket: BucketId) -> Result<(), Error> {
+        use backblaze::keys::CreateKeyOptions;
+        use backblaze::types::Capability;
+        use std::time::Duration;
+        let options = CreateKeyOptions::builder(vec![Capability::ListFiles, Capability::ReadFiles])
+            .with_bucket_id(bucket)
+            .with_name_prefix("reports/")
+            .with_lifetime(Duration::from_secs(24 * 60 * 60))
+            .build()?;
+        let created = client.keys().create("reports-reader", options).await?;
+        // Store created.application_key securely; it is returned only at creation.
+        let _ = created;
+        Ok(())
+    }
+    // END scoped_key
+
+    // BEGIN download_name
+    async fn download_name(
+        client: &Client,
+        bucket: &str,
+        name: &str,
+        path: &Path,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use backblaze::files::download::DownloadOptions;
+        use backblaze::types::BucketName;
+        let bucket = BucketName::new(bucket)?;
+        let options =
+            DownloadOptions::default().with_progress(|done, total| println!("{done} / {total:?}"));
+        let mut reader = client
+            .files()
+            .download_content(&bucket, name, options)
+            .await?;
+        let mut output = tokio::fs::File::create(path).await?;
+        tokio::io::copy(&mut reader, &mut output).await?;
+        println!("Verification: {:?}", reader.verification());
+        Ok(())
+    }
+    // END download_name
+
+    // BEGIN warnings
+    fn persistence_warnings(client: &Client) {
+        let warnings = client.take_persistence_warnings();
+        for warning in warnings.warnings {
+            eprintln!("Persistence warning: {warning:?}");
+        }
+        if warnings.dropped > 0 {
+            eprintln!("Additional warnings: {}", warnings.dropped);
+        }
+    }
+    // END warnings
+
+    // BEGIN object_lock
+    async fn object_lock(client: &Client, id: &FileId, name: &str) -> Result<(), Error> {
+        use backblaze::files::retention::{FileRetention, UpdateRetentionOptions};
+        use backblaze::types::{LegalHold, RetentionMode};
+        use std::time::{Duration, SystemTime};
+        let retention = FileRetention::new(
+            RetentionMode::Governance,
+            SystemTime::now() + Duration::from_secs(86_400),
+        );
+        client
+            .files()
+            .update_retention(id, name, Some(retention), UpdateRetentionOptions::default())
+            .await?;
+        client
+            .files()
+            .update_legal_hold(id, name, LegalHold::On)
+            .await?;
+        Ok(())
+    }
+    // END object_lock
+
+    // BEGIN authorized_url
+    async fn authorized_url(
+        client: &Client,
+        bucket_name: &str,
+        name: &str,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::Duration;
+        let bucket = client.buckets().get(bucket_name).await?;
+        let reference = bucket
+            .bucket_ref()
+            .ok_or("missing trusted bucket identity")?;
+        let url = client
+            .urls()
+            .auth_url(&reference, name, Duration::from_secs(3600), None)
+            .await?;
+        // Deliver this bearer URL securely to the intended recipient.
+        let _ = url;
+        Ok(())
+    }
+    // END authorized_url
+
+    // BEGIN classify_error
+    fn classify_error(error: &Error) {
+        use backblaze::ErrorKind;
+        match error.kind() {
+            _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
+            ErrorKind::Api if error.is_not_found() => eprintln!("Object not found"),
+            ErrorKind::Api => {
+                eprintln!("B2 status {:?}, code {:?}", error.status(), error.b2_code())
+            }
+            _ => eprintln!("Operation failed: {error}"),
+        }
+    }
+    // END classify_error
 }
 
 fn main() {
     println!("Companion functions compile; see docs/usage-guide.md before using them.");
+}
+
+#[cfg(all(test, feature = "simulator", feature = "unstable-data-plane"))]
+mod simulator_example {
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::transport::Simulator;
+    use backblaze::{Client, ClientOptions, UploadOptions};
+    use bytes::Bytes;
+    use std::sync::Arc;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn offline_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        let simulator = Simulator::new();
+        let bucket = simulator.seed("example-bucket");
+        let options = ClientOptions::new()
+            .with_api_base("http://b2sim.invalid")
+            .with_danger_accept_any_host()
+            .with_transport(Arc::new(simulator));
+        let client = Client::new("id", "key", options).await?;
+        let uploaded = client
+            .files()
+            .upload(
+                &bucket,
+                "hello.txt",
+                Bytes::from_static(b"hello"),
+                UploadOptions::default(),
+            )
+            .await?;
+        let mut reader = client
+            .files()
+            .download_by_id(&uploaded.version().file_id, DownloadOptions::default())
+            .await?;
+        let mut content = Vec::new();
+        reader.read_to_end(&mut content).await?;
+        assert_eq!(content, b"hello");
+        Ok(())
+    }
 }

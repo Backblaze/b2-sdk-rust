@@ -1,14 +1,16 @@
 # How to Use the Backblaze B2 Rust SDK
 
-**DRAFT for documentation-writer review.** This guide describes crate version **0.1.0**, pinned to SDK source commit `56ecf54523c681266ee9f43aa04b3427a68a74d5` on main. The crate is published on [crates.io](https://crates.io/crates/backblaze); its data-plane surface is behind the off-by-default `unstable-data-plane` feature. Review this draft before publication and refresh the version and source pin when the SDK changes.
+This guide describes [backblaze 0.1.0](https://crates.io/crates/backblaze/0.1.0). > **Note:** The data-plane surface is preview and requires the off-by-default `unstable-data-plane` feature.
 
 The Backblaze B2 Rust SDK uses the B2 Native API. Create an asynchronous `Client` with an application key ID, application key and `ClientOptions`; the constructor authorizes or restores a session, and the client shares that session across its service clients. Operations return `Result`, and transfers run on Tokio. The SDK is maintained in [backblaze-labs/b2-sdk-rust](https://github.com/backblaze-labs/b2-sdk-rust).
 
 If your application needs the AWS SDK interface or S3 Signature Version 4, use an S3-compatible client configured for B2 instead. Native download authorization from this SDK is a different mechanism. Because this is a pre-1.0 crate, pin your dependency and review release notes before upgrading.
 
-## Prerequisites
+## Before you start
 
 Use Rust 1.88 or newer, a Tokio runtime, an existing B2 bucket and an application key with the permissions needed for your operations. Prefer a scoped key. The first transfer needs bucket lookup, file write and read, and version deletion permissions.
+
+In the Backblaze web console, create a bucket and an application key; save the key ID and the secret when the key is created. Grant only the capabilities needed: `listBuckets` for bucket lookup, `writeFiles` for upload, `readFiles` for download, and `deleteFiles` for version cleanup. Listing files requires `listFiles`; managing keys requires the corresponding key-management capabilities.
 
 Set `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`, and `B2_BUCKET_NAME` in the environment. The example reads these variables explicitly. Do not hard-code or print the application key.
 
@@ -16,9 +18,15 @@ Use a private bucket dedicated to experiments and a scoped application key. Crea
 
 ## Install the SDK
 
-Add the crate from crates.io: `backblaze = { version = "0.1", features = ["unstable-data-plane"] }`. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
+Install with `cargo add backblaze --features unstable-data-plane`. For a reproducible application dependency, pin `backblaze = { version = "=0.1.0", features = ["unstable-data-plane"] }`. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
 
-The default `reqwest-backend` feature supplies HTTP transport. See [Cargo.toml](../Cargo.toml) for feature definitions.
+| Feature | Availability | Purpose |
+| --- | --- | --- |
+| `reqwest-backend` | Default | HTTP transport based on reqwest. |
+| `unstable-data-plane` | Opt in | Preview file operations and associated APIs. |
+| `simulator` | Opt in | In-process transport for offline tests; enable the preview feature too for file operations. |
+
+The default `reqwest-backend` feature supplies HTTP transport. See [Cargo.toml](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/Cargo.toml) for feature definitions.
 
 For an application using these examples, enable Tokio’s `macros`, `rt-multi-thread`, and `io-util` features. Add `futures-util` to consume listing streams and `bytes` when constructing an in-memory body. The `simulator` feature is separate and intended for offline testing.
 
@@ -32,7 +40,6 @@ The complete example below is also checked in as [usage_first_transfer.rs](../ex
 
 ```rust
 //! Upload, read, and delete one version in an existing bucket.
-#[cfg(feature = "unstable-data-plane")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     use backblaze::files::download::DownloadOptions;
@@ -90,24 +97,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[cfg(not(feature = "unstable-data-plane"))]
-fn main() {
-    eprintln!("Enable the unstable-data-plane feature to run this example.");
-}
 ```
 
-Each subsequent Rust block is a function extracted from [usage_workflows.rs](../examples/usage_workflows.rs), with its shared imports shown for clarity. Supply a client and IDs from your application; functions are examples, not automatic setup or cleanup. They may create or modify real resources when called. The companion file compiles with `--features unstable-data-plane`.
+Each subsequent Rust block is a function extracted from [usage_workflows.rs](../examples/usage_workflows.rs). Supply a client and IDs from your application; functions are examples, not automatic setup or cleanup. They may create or modify real resources when called. The companion file compiles with `--features unstable-data-plane`.
 
 ## Work with buckets
 
-`client.buckets()` returns a `BucketsClient`. Use `get`, `list`, `create`, `update`, and `delete` with the types in [buckets](../src/buckets/mod.rs). Creation first looks for the name and returns an existing bucket without applying creation attributes. Inspect `CreatedBucket.existed`. With `BucketUpdate`, supply only settings you intend to change.
+`client.buckets()` returns a `BucketsClient`. Use `get`, `list`, `create`, `update`, and `delete` with the types in [buckets](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/buckets/mod.rs). Creation first looks for the name and returns an existing bucket without applying creation attributes. Inspect `CreatedBucket.existed`. With `BucketUpdate`, supply only settings you intend to change.
 
 A bucket name identifies the bucket to people; operations such as uploads take its `BucketId`. Listing is constrained by the authorization granted to the key. When updating configuration, choose only the fields you mean to change and consider revision-based concurrency when another actor might update the bucket.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::{Client, Error};
 
 async fn buckets(client: &Client, name: &str) -> Result<(), Error> {
     let bucket = client.buckets().get(name).await?;
@@ -118,29 +119,40 @@ async fn buckets(client: &Client, name: &str) -> Result<(), Error> {
 
 ## Upload files
 
-`client.files().upload` accepts an `UploadBody`, bucket ID, name and `UploadOptions`. Use `Bytes` for small in-memory content or `UploadFile::open` for a replayable local file. Inspect `UploadResult::whole_file_verification()` to distinguish verified from unavailable whole-file verification. [Upload API](../src/files/upload.rs)
+`client.files().upload` accepts an `UploadBody`, bucket ID, name and `UploadOptions`. Use `Bytes` for small in-memory content or `UploadFile::open` for a replayable local file. Inspect `UploadResult::whole_file_verification()` to distinguish verified from unavailable whole-file verification. [Upload API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/upload.rs)
 
-Set `part_size` and `concurrency` for multipart transfers. The SDK buffers parts, so account for concurrency multiplied by part size. Non-final parts must satisfy the B2 minimum.
+Set `part_size` and `concurrency` for multipart transfers. The SDK buffers parts, so account for concurrency multiplied by part size. Non-final parts must satisfy the B2 minimum. The authorization response reports the account's minimum and recommended part sizes. B2 requires non-final parts of at least 5 MB and allows at most 10,000 parts, so choose a `part_size` of at least the file size divided by 10,000; a 2 GB file at 10 MB parts is about 200 parts.
 
 The following example opens a local file and selects a part size and concurrency. It enables resume so a compatible unfinished transfer can be reused. The returned result contains the file version and an explicit whole-file verification state; do not treat unavailable verification as a checksum match.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
+use backblaze::{Client, UploadFile, UploadOptions};
+use backblaze::types::BucketId;
 use std::path::Path;
 
-async fn upload(client: &Client, bucket: &BucketId, path: &Path, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+async fn upload(
+    client: &Client,
+    bucket: &BucketId,
+    path: &Path,
+    name: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let source = UploadFile::open(path).await?;
-    let options = UploadOptions::default().with_part_size(10_000_000).with_concurrency(2).with_resume(true);
+    let options = UploadOptions::default()
+        .with_part_size(10_000_000)
+        .with_concurrency(2)
+        .with_resume(true);
     let result = client.files().upload(bucket, name, source, options).await?;
-    println!("Whole-file verification: {:?}", result.whole_file_verification());
+    println!(
+        "Whole-file verification: {:?}",
+        result.whole_file_verification()
+    );
     Ok(())
 }
 ```
 
 ### Resume a failed multipart upload
 
-Use `UploadOptions::with_resume(true)` with a replayable source and the original part layout and metadata. Resume verifies compatibility before reusing parts. SSE-C resume also needs a stable matching customer key ID. Keep the original source unchanged. An error can expose an unfinished ID through `Error::orphaned_file_id()`. [Resume implementation](../src/files/large_upload.rs)
+Use `UploadOptions::with_resume(true)` with a replayable source and the original part layout and metadata. Resume verifies compatibility before reusing parts. SSE-C resume also needs a stable matching customer key ID. Keep the original source unchanged. An error can expose an unfinished ID through `Error::orphaned_file_id()`. [Resume implementation](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs) After a crash or restart, call `upload` again with the same bucket, name, source and options; with resume enabled the SDK lists unfinished uploads for that bucket and name and reuses a compatible one, so you do not need to keep the unfinished file ID yourself.
 
 Keep the original file and options stable between attempts. Resume applies to multipart uploads, and a mismatch can cause an error rather than reuse. A lost response can leave an uncertain remote outcome; inspect errors before retrying or cleaning up.
 
@@ -152,27 +164,60 @@ A single-pass source can be wrapped in `UploadStream`; its stream must yield byt
 
 `UploadStream::new` wraps a single-pass stream. A source that cannot be reopened may be unable to retry a failed read. If a whole-file SHA-1 is unavailable, the result reports whole-file verification as unavailable. Parts carry their own checksums.
 
-Multipart cleanup depends on the upload options and source. A known-length replayable upload with resume enabled remains unfinished after failure or cancellation so it can be resumed. For fresh non-replayable or unknown-length sources, cancellation on failure is best effort; on future drop it also depends on the runtime remaining available. There is no public general-purpose upload cancellation handle or high-level cancel/list-unfinished method. Inspect an unfinished ID reported on an error and use the appropriate Native API operation for manual recovery. Compose and sync have their own cancellation handles. [Upload API](../src/files/upload.rs)
+Multipart cleanup depends on the upload options and source. A known-length replayable upload with resume enabled remains unfinished after failure or cancellation so it can be resumed. For fresh non-replayable or unknown-length sources, cancellation on failure is best effort; on future drop it also depends on the runtime remaining available. For manual recovery, inspect an unfinished ID reported on an error and use `list_unfinished_large_files` or `cancel_large_file`. Compose and sync have their own cancellation handles. [Upload API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/upload.rs)
 
 ## Download files
+
+```rust
+use backblaze::Client;
+use std::path::Path;
+
+async fn download_name(
+    client: &Client,
+    bucket: &str,
+    name: &str,
+    path: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::types::BucketName;
+    let bucket = BucketName::new(bucket)?;
+    let options =
+        DownloadOptions::default().with_progress(|done, total| println!("{done} / {total:?}"));
+    let mut reader = client
+        .files()
+        .download_content(&bucket, name, options)
+        .await?;
+    let mut output = tokio::fs::File::create(path).await?;
+    tokio::io::copy(&mut reader, &mut output).await?;
+    println!("Verification: {:?}", reader.verification());
+    Ok(())
+}
+```
+
+`FilesClient::download_content(&self, bucket: &BucketName, name: &str, options: DownloadOptions) -> Result<DownloadReader, Error>` downloads by name. Construct `backblaze::types::BucketName` with fallible `BucketName::new`; use `DownloadOptions::with_progress` and `tokio::io::copy` to stream to disk as shown by `download_name` in [usage_workflows.rs](../examples/usage_workflows.rs). Read to completion and inspect verification.
+
 
 Read by bucket name and object name for the currently visible version, or by file ID for an exact version. Both methods return an async reader. Consume the reader and handle I/O errors before inspecting the verification status; obtaining a reader alone does not prove that the transfer completed.
 
 ### Download a version by file ID
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::Client;
+use backblaze::types::FileId;
 
 async fn download(client: &Client, id: &FileId) -> Result<(), Box<dyn std::error::Error>> {
     use backblaze::files::download::DownloadOptions;
     use tokio::io::AsyncReadExt;
-    let options = DownloadOptions::default().with_progress(|done, total| println!("{done} / {total:?}"));
+    let options =
+        DownloadOptions::default().with_progress(|done, total| println!("{done} / {total:?}"));
     let mut reader = client.files().download_by_id(id, options).await?;
     let mut body = Vec::new();
     reader.read_to_end(&mut body).await?;
-    println!("Read {} bytes; verification: {:?}", body.len(), reader.verification());
+    println!(
+        "Read {} bytes; verification: {:?}",
+        body.len(),
+        reader.verification()
+    );
     Ok(())
 }
 ```
@@ -185,23 +230,38 @@ The example collects the full body in memory for clarity. For large files, copy 
 
 ## Manage files
 
-`list_names` and `list_versions` return streams; consume them and handle errors. `ListOptions` configures prefix, delimiter and page size. Folder entries are listing prefixes, not file versions. Use `info_by_id` or `info_by_name` for metadata, `hide` to create a hide marker, `reveal` to remove a current marker, and `delete_version` to delete a specific ID and name. [Files API](../src/files/mod.rs)
+`FileEntry` is non-exhaustive: `File(FileVersion)`, `HideMarker(VersionMarker)`, `Started(VersionMarker)`, `Folder(String)`, and `Unknown`. A `FileVersion` contains `file_name`, `content_length`, and `upload_timestamp: B2TimestampMillis`. The timestamp is milliseconds since the Unix epoch and has no `Display`; convert its `.0` with a checked integer conversion and `SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(...))`, then format using your application's time library. See the listing example in [usage_workflows.rs](../examples/usage_workflows.rs). For a readable time, `.0` is an `i64` of milliseconds: with the `chrono` crate, `chrono::DateTime::from_timestamp_millis(file.upload_timestamp.0)` returns an `Option<DateTime<Utc>>`.
+
+
+`list_names` and `list_versions` return streams; consume them and handle errors. `ListOptions` configures prefix, delimiter and page size. Folder entries are listing prefixes, not file versions. Use `info_by_id` or `info_by_name` for metadata, `hide` to create a hide marker, `reveal` to remove a current marker, and `delete_version` to delete a specific ID and name. [Files API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/mod.rs)
 
 The following stream prints visible file names and virtual folder entries. Iteration itself can fail after earlier pages were returned; handle each `Result` instead of assuming a successful initial call means all pages succeeded.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::{Client, Error};
+use backblaze::types::BucketId;
 
 async fn list(client: &Client, bucket: &BucketId) -> Result<(), Error> {
     use backblaze::files::{FileEntry, ListOptions};
     use futures_util::StreamExt;
-    let stream = client.files().list_names(bucket, ListOptions::default().with_prefix("docs/").with_page_size(100))?;
+    let stream = client.files().list_names(
+        bucket,
+        ListOptions::default()
+            .with_prefix("docs/")
+            .with_page_size(100),
+    )?;
     futures_util::pin_mut!(stream);
     while let Some(entry) = stream.next().await {
         match entry? {
-            FileEntry::File(file) => println!("{}", file.file_name),
+            FileEntry::File(file) => {
+                let time = u64::try_from(file.upload_timestamp.0).ok().and_then(|ms| {
+                    std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_millis(ms))
+                });
+                println!(
+                    "{}: {} bytes, uploaded {:?}",
+                    file.file_name, file.content_length, time
+                );
+            }
             FileEntry::Folder(name) => println!("folder: {name}"),
             _ => {}
         }
@@ -218,20 +278,27 @@ async fn list(client: &Client, bucket: &BucketId) -> Result<(), Error> {
 | `hide`, `reveal` | Creates a hide marker or removes an appropriate current marker. |
 | `delete_version` | Permanently deletes the specified version, subject to lock rules. |
 
-An unfinished large upload is not returned by `info_by_id`: the service returns not-found. Use [`FilesClient::list_unfinished_large_files`](../src/files/large_upload.rs) to list unfinished uploads and [`FilesClient::cancel_large_file`](../src/files/large_upload.rs) to cancel them. A delimiter folder is a listing prefix, not a stored file.
+An unfinished large upload is not returned by `info_by_id`: the service returns not-found. Use [`FilesClient::list_unfinished_large_files`](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs) to list unfinished uploads and [`FilesClient::cancel_large_file`](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs) to cancel them. A delimiter folder is a listing prefix, not a stored file.
 
 ## Copy files server-side
 
-`FilesClient::copy` copies a source file ID to a destination bucket and name. `CopyOptions` supports a range, metadata and source/destination SSE-C settings. Copy permissions and service limits apply. [Copy API](../src/files/copy.rs)
+`FilesClient::copy` copies a source file ID to a destination bucket and name. `CopyOptions` supports a range, metadata and source/destination SSE-C settings. Copy permissions and service limits apply. [Copy API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/copy.rs)
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::{Client, Error};
 use backblaze::types::{BucketId, FileId};
-use std::path::Path;
 
-async fn copy(client: &Client, source: &FileId, bucket: &BucketId, name: &str) -> Result<(), Error> {
+async fn copy(
+    client: &Client,
+    source: &FileId,
+    bucket: &BucketId,
+    name: &str,
+) -> Result<(), Error> {
     use backblaze::files::copy::CopyOptions;
-    let version = client.files().copy(source, bucket, name, CopyOptions::default()).await?;
+    let version = client
+        .files()
+        .copy(source, bucket, name, CopyOptions::default())
+        .await?;
     println!("Copied version {}", version.file_id);
     Ok(())
 }
@@ -241,18 +308,28 @@ A copy creates a new destination version. A lost response can make its outcome u
 
 ### Compose a large file from uploaded and copied parts
 
-`FilesClient::compose` combines `ComposePart::upload` and `ComposePart::copy` parts. Configure content type, checksum, retention, legal hold or `ComposeCancellation` with `ComposeOptions`. Part ordering and B2 multipart size rules matter. [Compose API](../src/files/compose.rs)
+`FilesClient::compose` combines `ComposePart::upload` and `ComposePart::copy` parts. Configure content type, checksum, retention, legal hold or `ComposeCancellation` with `ComposeOptions`. Part ordering and B2 multipart size rules matter. [Compose API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/compose.rs)
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
+use backblaze::{Client, Error};
 use backblaze::types::{BucketId, FileId};
-use std::path::Path;
 
-async fn compose(client: &Client, source: FileId, bucket: &BucketId, name: &str) -> Result<(), Error> {
+async fn compose(
+    client: &Client,
+    source: FileId,
+    bucket: &BucketId,
+    name: &str,
+) -> Result<(), Error> {
     use backblaze::files::compose::{ComposeOptions, ComposePart};
     use backblaze::files::copy::CopyRange;
-    let parts = vec![ComposePart::copy(source.clone(), Some(CopyRange::new(0, 4_999_999)?)), ComposePart::copy(source, None)];
-    let version = client.files().compose(bucket, name, parts, ComposeOptions::default()).await?;
+    let parts = vec![
+        ComposePart::copy(source.clone(), Some(CopyRange::new(0, 4_999_999)?)),
+        ComposePart::copy(source, None),
+    ];
+    let version = client
+        .files()
+        .compose(bucket, name, parts, ComposeOptions::default())
+        .await?;
     println!("Composed version {}", version.file_id);
     Ok(())
 }
@@ -262,20 +339,30 @@ This example copies the first 5,000,000 bytes and then the whole source as two o
 
 ## Sync a local directory
 
-`sync` uploads a local directory under a destination prefix. `SyncOptions` selects a comparator, concurrency, cancellation and dry-run mode. Inspect `SyncResult` for uploaded, unverified, skipped and failed paths. On failure, `SyncError::result()` retains partial results. The implementation supports Linux, macOS and Windows; other platforms return an unsupported-platform error. [Sync API and example](../src/sync/mod.rs)
+`sync` uploads a local directory under a destination prefix. `SyncOptions` selects a comparator, concurrency, cancellation and dry-run mode. Inspect `SyncResult` for uploaded, unverified, skipped and failed paths. On failure, `SyncError::result()` retains partial results. The implementation supports Linux, macOS and Windows; other platforms return an unsupported-platform error. [Sync API and example](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/sync/mod.rs)
 
 Start with a dry run and inspect the planned result before enabling writes. Sync uploads under a remote prefix; it does not imply a general bidirectional mirror or automatic remote deletion. The SHA-1 comparator and metadata availability affect whether a file can safely be skipped.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
+use backblaze::Client;
+use backblaze::types::BucketId;
 use std::path::Path;
 
-async fn plan_sync(client: &Client, bucket: &BucketId, root: &Path) -> Result<(), backblaze::sync::SyncError> {
-    use backblaze::sync::{sync, Comparator, SyncOptions};
-    let options = SyncOptions::default().with_compare(Comparator::Sha1).with_dry_run(true);
+async fn plan_sync(
+    client: &Client,
+    bucket: &BucketId,
+    root: &Path,
+) -> Result<(), backblaze::sync::SyncError> {
+    use backblaze::sync::{Comparator, SyncOptions, sync};
+    let options = SyncOptions::default()
+        .with_compare(Comparator::Sha1)
+        .with_dry_run(true);
     let result = sync(client, bucket, "backup/", root, options).await?;
-    println!("Would upload {} files; skip {}", result.uploaded().len(), result.skipped().len());
+    println!(
+        "Would upload {} files; skip {}",
+        result.uploaded().len(),
+        result.skipped().len()
+    );
     Ok(())
 }
 ```
@@ -284,12 +371,35 @@ On an error, inspect `SyncError::result()` for completed, skipped and failed pat
 
 ## Manage application keys
 
-`client.keys().create`, `list` and `delete` manage keys. Build `CreateKeyOptions` with capabilities and optional bucket, prefix and lifetime restrictions. Listed `Key` values expose capabilities; a created key's secret is sensitive and is not returned by later listing. The client does not expose a general public accessor for the current session's full capability list. `allowed_bucket_ref` provides a narrower trusted bucket identity when available. [Keys](../src/keys.rs) · [Client](../src/client.rs)
+```rust
+use backblaze::{Client, Error};
+use backblaze::types::BucketId;
+
+async fn scoped_key(client: &Client, bucket: BucketId) -> Result<(), Error> {
+    use backblaze::keys::CreateKeyOptions;
+    use backblaze::types::Capability;
+    use std::time::Duration;
+    let options = CreateKeyOptions::builder(vec![Capability::ListFiles, Capability::ReadFiles])
+        .with_bucket_id(bucket)
+        .with_name_prefix("reports/")
+        .with_lifetime(Duration::from_secs(24 * 60 * 60))
+        .build()?;
+    let created = client.keys().create("reports-reader", options).await?;
+    // Store created.application_key securely; it is returned only at creation.
+    let _ = created;
+    Ok(())
+}
+```
+
+> **Important:** A newly created application key secret is returned only once. Save it securely and never log it.
+
+`KeysClient::create(&self, name: &str, options: CreateKeyOptions) -> Result<CreatedKey, Error>` takes the name first. Construct options with `backblaze::keys::CreateKeyOptions::builder(Vec<backblaze::types::Capability>)`, then `with_bucket_id`, `with_name_prefix`, `with_lifetime` and fallible `build()`. The secret is `CreatedKey::application_key`; its metadata is `CreatedKey::key`. See `scoped_key` in [usage_workflows.rs](../examples/usage_workflows.rs) for a read-only, bucket-and-prefix-scoped key with a 24-hour lifetime.
+
+
+`client.keys().create`, `list` and `delete` manage keys. Build `CreateKeyOptions` with capabilities and optional bucket, prefix and lifetime restrictions. Listed `Key` values expose capabilities; a created key's secret is sensitive and is not returned by later listing. The client does not expose a general public accessor for the current session's full capability list. `allowed_bucket_ref` provides a narrower trusted bucket identity when available. [Keys](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/keys.rs) · [Client](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/client.rs)
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::{Client, Error};
 
 async fn list_keys(client: &Client) -> Result<(), Error> {
     use futures_util::StreamExt;
@@ -311,7 +421,9 @@ The capabilities on a returned `Key` describe that key. They are not a universal
 
 ## Configure bucket replication
 
-Preview bucket APIs include typed replication configuration, rules, source and destination types. `setup_replication` and `replication_status` provide a higher-level setup and inspection path. Suitable source and destination permissions are required. Successful configuration does not by itself prove object delivery. [Replication types](../src/buckets/replication.rs) · [Helpers](../src/buckets/replication_helper.rs)
+> **Important:** Replication changes account resources and needs appropriate permissions on both sides; verify delivery separately.
+
+Preview bucket APIs include typed replication configuration, rules, source and destination types. `setup_replication` and `replication_status` provide a higher-level setup and inspection path. Suitable source and destination permissions are required. Successful configuration does not by itself prove object delivery. [Replication types](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/buckets/replication.rs) · [Helpers](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/buckets/replication_helper.rs)
 
 Replication configuration identifies source and destination rules and may require administrative capabilities on both sides. Inspect existing settings before updating them, especially if more than one process manages rules. A successful setup reports configuration, not proof that a particular file has arrived at the destination; verify delivery separately.
 
@@ -319,7 +431,7 @@ Replication configuration identifies source and destination rules and may requir
 
 `UploadOptions::with_sse_b2()` selects SSE-B2. Omitting an upload encryption setting inherits the bucket default. Configure a bucket default with `DefaultServerSideEncryption::sse_b2()`.
 
-For SSE-C, create a `SseCustomerKey` from 32 bytes and provide it to each upload, download or keyed HEAD operation that needs it. Preserve the original secret. Copy can use separate source and destination keys. Key IDs are caller-supplied labels, not derived from the key. [Encryption API](../src/encryption.rs) · [Encryption contract](b2-contracts.md)
+For SSE-C, create a `SseCustomerKey` from 32 bytes and provide it to each upload, download or keyed HEAD operation that needs it. Preserve the original secret. Copy can use separate source and destination keys. Key IDs are caller-supplied labels, not derived from the key. [Encryption API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/encryption.rs) · [Encryption contract](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/docs/b2-contracts.md)
 
 ### SSE-B2
 
@@ -330,15 +442,26 @@ SSE-B2 asks B2 to manage encryption keys. Use `UploadOptions::with_sse_b2()` for
 For customer-managed encryption, retain the 32-byte key securely and supply the same key when reading the object. The SDK does not store the customer’s original key for later recovery. The example accepts key bytes from the caller; do not substitute a hard-coded key in production.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::{Client, Error, UploadOptions};
+use backblaze::types::BucketId;
 
-async fn encrypted_upload(client: &Client, bucket: &BucketId, key: [u8; 32]) -> Result<(), Error> {
+async fn encrypted_upload(
+    client: &Client,
+    bucket: &BucketId,
+    key: [u8; 32],
+) -> Result<(), Error> {
     use backblaze::encryption::SseCustomerKey;
     use bytes::Bytes;
     let options = UploadOptions::default().with_customer_key(SseCustomerKey::new(key));
-    client.files().upload(bucket, "private.txt", Bytes::from_static(b"private"), options).await?;
+    client
+        .files()
+        .upload(
+            bucket,
+            "private.txt",
+            Bytes::from_static(b"private"),
+            options,
+        )
+        .await?;
     Ok(())
 }
 ```
@@ -347,13 +470,42 @@ Provide the same stable key ID for multipart resume when using a key ID. Losing 
 
 ## Apply Object Lock and legal hold
 
-For an Object Lock-enabled bucket, `UploadOptions::with_retention` and `legal_hold` set file protection. `update_retention` and `update_legal_hold` modify an existing version when the caller has permission. Governance bypass requires the explicit `BypassGovernance` marker; compliance retention and legal holds have their own service rules. Review server policy before creating protected versions. [Retention](../src/files/retention.rs) · [Legal hold](../src/files/legal_hold.rs)
+```rust
+use backblaze::{Client, Error};
+use backblaze::types::FileId;
+
+async fn object_lock(client: &Client, id: &FileId, name: &str) -> Result<(), Error> {
+    use backblaze::files::retention::{FileRetention, UpdateRetentionOptions};
+    use backblaze::types::{LegalHold, RetentionMode};
+    use std::time::{Duration, SystemTime};
+    let retention = FileRetention::new(
+        RetentionMode::Governance,
+        SystemTime::now() + Duration::from_secs(86_400),
+    );
+    client
+        .files()
+        .update_retention(id, name, Some(retention), UpdateRetentionOptions::default())
+        .await?;
+    client
+        .files()
+        .update_legal_hold(id, name, LegalHold::On)
+        .await?;
+    Ok(())
+}
+```
+
+> **Important:** Retention and legal hold can prevent deletion. Use an Object Lock-enabled bucket and check permissions before changing a version.
+
+Import `FileRetention` and `UpdateRetentionOptions` from `backblaze::files::retention` and `RetentionMode` and `LegalHold` from `backblaze::types`. `FileRetention::new(mode, until)` accepts a `RetentionMode` (`Governance` or `Compliance`) and a `std::time::SystemTime`. The full operation is `update_retention(&self, file_id: &FileId, file_name: &str, retention: Option<FileRetention>, options: UpdateRetentionOptions) -> Result<UpdatedRetention, Error>`. `update_legal_hold(&self, file_id: &FileId, file_name: &str, legal_hold: LegalHold) -> Result<UpdatedLegalHold, Error>` controls the separate legal hold. `CopyOptions` cannot set retention: copy first, then update the new version's retention. See the retention example in [usage_workflows.rs](../examples/usage_workflows.rs).
+
+
+For an Object Lock-enabled bucket, `UploadOptions::with_retention` and `with_legal_hold` set file protection. `update_retention` and `update_legal_hold` modify an existing version when the caller has permission. Governance bypass requires the explicit `BypassGovernance` marker; compliance retention and legal holds have their own service rules. Review server policy before creating protected versions. [Retention](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/retention.rs) · [Legal hold](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/legal_hold.rs)
 
 Object Lock requires an appropriately configured bucket and suitable application-key capabilities. Set a retention deadline and mode deliberately, and understand whether governance bypass is permitted. Legal hold and retention are separate protections; clearing one does not necessarily remove the other. Protected versions may not be deletable during example cleanup.
 
 ## Configure event notifications
 
-Bucket notification-rule methods read and replace rules. `update_rules` offers a read/modify/write helper; review concurrency behavior before using multiple writers. The preview `notifications::verify_and_parse` verifies a webhook signature over the exact raw request body before parsing. Limit the input body and keep the signing secret private. Parsing alone does not authenticate an event. [Bucket rules](../src/buckets/notifications.rs) · [Webhook verification](../src/notifications.rs)
+Bucket notification-rule methods read and replace rules. `update_rules` offers a read/modify/write helper; review concurrency behavior before using multiple writers. The preview `notifications::verify_and_parse` verifies a webhook signature over the exact raw request body before parsing. Limit the input body and keep the signing secret private. Parsing alone does not authenticate an event. [Bucket rules](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/buckets/notifications.rs) · [Webhook verification](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/notifications.rs)
 
 Rules describe destination and event filtering. Replacing a rule set can overwrite concurrent changes, so coordinate writers and inspect the current configuration. Rule registration does not establish that an endpoint has received or processed an event.
 
@@ -362,12 +514,12 @@ Rules describe destination and event filtering. Replacing a rule set can overwri
 Verify the signature against the exact raw bytes before parsing or modifying the body. Reject invalid signatures and bound the HTTP request body at your server; the helper does not replace endpoint authentication or replay policy.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
-
-fn webhook(body: &[u8], signature: &str, secret: Vec<u8>) -> Result<usize, backblaze::notifications::WebhookError> {
-    use backblaze::notifications::{verify_and_parse, WebhookSecret};
+fn webhook(
+    body: &[u8],
+    signature: &str,
+    secret: Vec<u8>,
+) -> Result<usize, backblaze::notifications::WebhookError> {
+    use backblaze::notifications::{WebhookSecret, verify_and_parse};
     let events = verify_and_parse(body, signature, &WebhookSecret::new(secret))?;
     Ok(events.len())
 }
@@ -375,18 +527,46 @@ fn webhook(body: &[u8], signature: &str, secret: Vec<u8>) -> Result<usize, backb
 
 ## Share files with a download authorization
 
-`client.urls().auth_token` obtains a prefix-scoped download token, and `auth_url` builds an authorized URL. `DownloadToken` and `AuthorizedUrl` wrap secrets; expose them only at the request boundary and do not log them. These are Native API URLs, not S3 presigned URLs. [URL API](../src/urls.rs)
+```rust
+use backblaze::Client;
+
+async fn authorized_url(
+    client: &Client,
+    bucket_name: &str,
+    name: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use std::time::Duration;
+    let bucket = client.buckets().get(bucket_name).await?;
+    let reference = bucket
+        .bucket_ref()
+        .ok_or("missing trusted bucket identity")?;
+    let url = client
+        .urls()
+        .auth_url(&reference, name, Duration::from_secs(3600), None)
+        .await?;
+    // Deliver this bearer URL securely to the intended recipient.
+    let _ = url;
+    Ok(())
+}
+```
+
+`UrlClient::auth_url(&self, bucket: &BucketRef, name: &str, ttl: Duration, disposition: Option<&str>) -> Result<AuthorizedUrl, Error>` accepts an optional content-disposition value as its fourth argument. Obtain a `BucketRef` from `Bucket::bucket_ref()` or `Client::allowed_bucket_ref()` when available; it combines an ID and a name and is not constructed from unchecked strings. The lifetime must be zero or at least one second and less than 1000 days. `auth_token` returns `DownloadToken`, while `auth_url` returns `AuthorizedUrl`; both wrap bearer secrets. See the authorized URL example in [usage_workflows.rs](../examples/usage_workflows.rs).
+
+
+`client.urls().auth_token` obtains a prefix-scoped download token, and `auth_url` builds an authorized URL. `DownloadToken` and `AuthorizedUrl` wrap secrets; expose them only at the request boundary and do not log them. These are Native API URLs, not S3 presigned URLs. [URL API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/urls.rs)
 
 The token is a bearer credential for the selected prefix and lifetime. Share it only over a secure channel with the intended recipient, and avoid printing either the token or an authorized URL.
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
-use std::path::Path;
+use backblaze::{Client, Error};
+use backblaze::types::BucketId;
 
 async fn token(client: &Client, bucket: &BucketId) -> Result<(), Error> {
     use std::time::Duration;
-    let token = client.urls().auth_token(bucket, "public/", Duration::from_secs(3600)).await?;
+    let token = client
+        .urls()
+        .auth_token(bucket, "public/", Duration::from_secs(3600))
+        .await?;
     // Send token.expose() only to the intended recipient over a secure channel.
     let _ = token;
     Ok(())
@@ -395,17 +575,34 @@ async fn token(client: &Client, bucket: &BucketId) -> Result<(), Error> {
 
 ## Persist authorization across restarts
 
-Pass an `Arc<FileSessionStore>` to `ClientOptions::with_session_store` to persist authorization data. The client validates cached sessions and can reauthorize when appropriate. Treat the store as sensitive credential material and protect its path. Check `Client::take_persistence_warnings` for persistence failures after initialization. [Session stores](../src/auth/store.rs)
+```rust
+use backblaze::Client;
+
+fn persistence_warnings(client: &Client) {
+    let warnings = client.take_persistence_warnings();
+    for warning in warnings.warnings {
+        eprintln!("Persistence warning: {warning:?}");
+    }
+    if warnings.dropped > 0 {
+        eprintln!("Additional warnings: {}", warnings.dropped);
+    }
+}
+```
+
+`Client::take_persistence_warnings()` returns `backblaze::PersistenceWarnings`, containing `warnings: Vec<PersistenceWarning>` and `dropped: u64` for warnings lost to the bounded buffer. Inspect both; see `persistence_warnings` in [usage_workflows.rs](../examples/usage_workflows.rs).
+
+
+Pass an `Arc<FileSessionStore>` to `ClientOptions::with_session_store` to persist authorization data. The client validates cached sessions and can reauthorize when appropriate. Treat the store as sensitive credential material and protect its path. Check `Client::take_persistence_warnings` for persistence failures after initialization. [Session stores](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/auth/store.rs)
 
 ```rust
-use backblaze::{Client, Error, UploadFile, UploadOptions};
-use backblaze::types::{BucketId, FileId};
+use backblaze::{Client, Error};
 use std::path::Path;
 
 async fn session(id: String, key: String, path: &Path) -> Result<Client, Error> {
     use backblaze::{ClientOptions, FileSessionStore};
     use std::sync::Arc;
-    let options = ClientOptions::new().with_session_store(Arc::new(FileSessionStore::new(path)));
+    let options =
+        ClientOptions::new().with_session_store(Arc::new(FileSessionStore::new(path)));
     Client::new(id, key, options).await
 }
 ```
@@ -416,7 +613,7 @@ The store contains sensitive session data. Choose a protected path, manage its l
 
 Import `Client` and `ClientOptions` from `backblaze`; feature-specific types live in modules such as `backblaze::files`, `backblaze::keys` and `backblaze::notifications`. The default feature supplies the HTTP backend. Disable default features only when providing a suitable `HttpTransport`; enable `simulator` separately for the in-crate test backend.
 
-Rust uses Cargo features rather than Go-style separate importable packages. The SDK has modules under one crate, with data-plane modules and associated wire types gated together by `unstable-data-plane`. `reqwest-backend` is enabled by default; disabling it makes the application responsible for supplying a transport. Cargo features are additive across the dependency graph.
+The SDK has modules under one crate, with data-plane modules and associated wire types gated together by `unstable-data-plane`. `reqwest-backend` is enabled by default; disabling it makes the application responsible for supplying a transport. Cargo features are additive across the dependency graph.
 
 ## Use S3-compatible tooling
 
@@ -426,7 +623,7 @@ Use the B2 S3 endpoint and credentials with an AWS-compatible SDK or tool for S3
 
 ## Configure reliability and security
 
-The client applies retry and authorization-refresh behavior. Upload and multipart-finish retries have operation-specific rules; check the final result. `ClientOptions::with_transport` injects an `HttpTransport`, and `with_user_agent_suffix` appends an application identifier. `with_danger_accept_any_host` is intended for the simulator and must not be used for production endpoints. The crate does not expose a Blazer-style verbose logging switch. Avoid logging tokens, authorized URLs, keys or untrusted response bodies. [Transport](../src/transport/mod.rs) · [Retry](../src/retry/mod.rs)
+The client applies retry and authorization-refresh behavior. Upload and multipart-finish retries have operation-specific rules; check the final result. `ClientOptions::with_transport` injects an `HttpTransport`, and `with_user_agent_suffix` appends an application identifier. `with_danger_accept_any_host` is intended for the simulator and must not be used for production endpoints. Avoid logging tokens, authorized URLs, keys or untrusted response bodies. [Transport](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/transport/mod.rs) · [Retry](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/retry/mod.rs)
 
 ### Retry behavior
 
@@ -438,69 +635,141 @@ Retries are operation-specific. A retryable error does not prove that an earlier
 
 ### Troubleshoot with verbose logging
 
-The crate does not provide a Blazer-style verbose logging control. Instrument application-level operation outcomes without exposing credentials, authorized URLs, customer keys, or raw untrusted server messages. Avoid assuming another SDK’s logging environment variables are supported here.
+The crate does not provide a verbose logging control. Instrument application-level operation outcomes without exposing credentials, authorized URLs, customer keys, or raw untrusted server messages.
 
 ## Handle errors
 
-`Error::kind`, `status`, `b2_code`, `is_not_found`, `is_conflict`, `is_retryable` and `is_lock_refusal` provide structured information. A retryable classification is not permission to blindly repeat every operation: consider idempotency and unknown outcomes. Check `orphaned_file_id` when multipart cleanup reports an unfinished upload and pass the ID to [`FilesClient::cancel_large_file`](../src/files/large_upload.rs). [Error API](../src/error.rs)
+```rust
+use backblaze::Error;
+
+fn classify_error(error: &Error) {
+    use backblaze::ErrorKind;
+    match error.kind() {
+        _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
+        ErrorKind::Api if error.is_not_found() => eprintln!("Object not found"),
+        ErrorKind::Api => {
+            eprintln!("B2 status {:?}, code {:?}", error.status(), error.b2_code())
+        }
+        _ => eprintln!("Operation failed: {error}"),
+    }
+}
+```
+
+`ErrorKind` is non-exhaustive: match the cases your application understands and keep a fallback. Its variants include `Api`, `Transport`, `Timeout`, `RefreshStalled`, `ChecksumMismatch`, `InvalidUrlHost`, `InvalidConfig`, `SessionStore`, `ReplicationUnreadable`, `ReplicationPartial`, `ObjectLockUnreadable`, `Serialization`, `StreamIo`, `NonReplayableUpload` (preview), `Unsupported`, `Cancelled`, and `PartialFailure`. API errors may carry an HTTP status and B2 code; local and transport errors may not. A 401 `access_denied` can indicate missing permission (or a token problem); a 403 may also carry `access_denied`. A 404 is classified as not found, as is 400 `file_not_present`; inspect both `status()` and `b2_code()` rather than treating every denial as missing. The SDK already retries eligible transient transport failures, throttling and server errors according to its retry policy, and handles authorization refresh; a final retryable error still needs operation-specific idempotency and outcome checks before an application retries. See the error example in [usage_workflows.rs](../examples/usage_workflows.rs). There is no `is_permission_denied` helper: treat `status()` of 401 or 403 with `b2_code()` equal to `Some("access_denied")` as missing permission, and keep it separate from `is_not_found`. `is_retryable` is true for transport and timeout errors and for HTTP 408, 429, 500, 502, 503 and 504; a 401 is handled by the SDK's authorization refresh and is not reported as retryable. Check `is_retryable` before the general `ErrorKind::Api` arm, as in the example, or retryable API errors such as 429 and 503 will never reach it.
+
+
+`Error::kind`, `status`, `b2_code`, `is_not_found`, `is_conflict`, `is_retryable` and `is_lock_refusal` provide structured information. A retryable classification is not permission to blindly repeat every operation: consider idempotency and unknown outcomes. Check `orphaned_file_id` when multipart cleanup reports an unfinished upload and pass the ID to [`FilesClient::cancel_large_file`](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs). [Error API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/error.rs)
 
 Use structured methods rather than matching human-readable text. `is_not_found` can support a missing-object branch; `is_lock_refusal` can distinguish a lock-related refusal. Status and B2 code may be absent for local or transport errors. Keep the error available for diagnosis while avoiding disclosure of secret-bearing application data.
 
 ## Test without a network
 
-Enable `simulator` and inject `transport::Simulator` using `ClientOptions::with_transport`. The simulator can seed buckets, record calls and script failures. It models a subset of B2 and does not prove live permissions or service behavior. The SDK's [tests](../tests) illustrate the supported seam. Use `with_danger_accept_any_host` only for this controlled test setup.
+The complete test module below comes from the compiled companion example. For an application, add `backblaze = { version = "=0.1.0", features = ["simulator", "unstable-data-plane"] }` under `[dev-dependencies]`, along with `bytes` and Tokio test/runtime features.
+
+```rust
+mod simulator_example {
+    use backblaze::files::download::DownloadOptions;
+    use backblaze::transport::Simulator;
+    use backblaze::{Client, ClientOptions, UploadOptions};
+    use bytes::Bytes;
+    use std::sync::Arc;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn offline_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        let simulator = Simulator::new();
+        let bucket = simulator.seed("example-bucket");
+        let options = ClientOptions::new()
+            .with_api_base("http://b2sim.invalid")
+            .with_danger_accept_any_host()
+            .with_transport(Arc::new(simulator));
+        let client = Client::new("id", "key", options).await?;
+        let uploaded = client
+            .files()
+            .upload(
+                &bucket,
+                "hello.txt",
+                Bytes::from_static(b"hello"),
+                UploadOptions::default(),
+            )
+            .await?;
+        let mut reader = client
+            .files()
+            .download_by_id(&uploaded.version().file_id, DownloadOptions::default())
+            .await?;
+        let mut content = Vec::new();
+        reader.read_to_end(&mut content).await?;
+        assert_eq!(content, b"hello");
+        Ok(())
+    }
+}
+```
+
+For an application test, enable `backblaze` with features `simulator` and `unstable-data-plane` in your Cargo dev-dependencies. Construct `Simulator::new()`, seed a bucket with `seed`, and inject it using `ClientOptions::with_transport`, the simulator API base, and `with_danger_accept_any_host` for the controlled simulator host. The checked-in simulator test in [usage_workflows.rs](../examples/usage_workflows.rs) demonstrates upload/download; run `cargo test --example usage_workflows --features simulator,unstable-data-plane` in this checkout. Never enable the host override for production.
+
+
+Enable `simulator` and inject `transport::Simulator` using `ClientOptions::with_transport`. The simulator can seed buckets, record calls and script failures. It models a subset of B2 and does not prove live permissions or service behavior. The SDK's [tests](https://github.com/backblaze-labs/b2-sdk-rust/tree/v0.1.0/tests) illustrate the supported seam. Use `with_danger_accept_any_host` only for this controlled test setup.
 
 Enable both `simulator` and `unstable-data-plane` to exercise preview operations against the in-crate backend. The simulator is an `HttpTransport`, so inject it through `ClientOptions`. It models a subset of service behavior and returns unsupported errors for unmodeled operations. Offline success is useful for application logic, but does not demonstrate live permissions, billing, delivery or exact service fidelity.
 
 ## Runtime support
 
-The crate declares Rust **1.88** as its minimum and uses edition 2024. Async operations use Tokio; choose a runtime configuration suited to your application. Directory sync supports Linux, macOS and Windows and reports an unsupported platform elsewhere. Confirm the minimum version and target support for the revision you deploy.
+The crate requires Rust **1.88** and uses Tokio and edition 2024. The [CI workflow](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/.github/workflows/ci.yml) tests these combinations:
+
+| Platform | CI checks |
+| --- | --- |
+| Ubuntu | Default and all-feature tests; all-feature clippy and docs; no-default-feature preview clippy; Rust 1.88 all-feature check. |
+| macOS | Default and all-feature tests; all-feature clippy and docs. |
+| Windows | Default and all-feature tests; all-feature clippy and docs. |
+
+Directory sync supports Linux, macOS and Windows; other platforms return an unsupported-platform error.
 
 ## Upgrading and breaking changes
 
-The SDK is pre-release and the `unstable-data-plane` feature marks preview APIs. Pin an exact revision or release, review the [changelog](../CHANGELOG.md), and compile and run your tests before upgrading. Revisit retry, data protection and permissions assumptions when changing revisions; API compatibility alone does not verify live service behavior.
+The SDK is pre-1.0 and the `unstable-data-plane` feature marks preview APIs. Pin an exact revision or release, review the [changelog](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/CHANGELOG.md), and compile and run your tests before upgrading. Revisit retry, data protection and permissions assumptions when changing revisions; API compatibility alone does not verify live service behavior.
 
 ## Capabilities reference
 
-The table is a task-oriented crosswalk of the exposed surface, not a claim that every endpoint or method has a worked example. Preview means `unstable-data-plane`; default means the item is available without that feature. Consult the linked source for signatures, validation and additional types.
+These 17 areas cover the public surface described here. Preview means `unstable-data-plane`; examples refer to the sections above or [usage_workflows.rs](../examples/usage_workflows.rs). API details are pinned to [v0.1.0 source](https://github.com/backblaze-labs/b2-sdk-rust/tree/v0.1.0/src).
 
-| Capability | Primary entry points | Availability and limits | Example coverage |
-| --- | --- | --- | --- |
-| Client and authorization | `Client::new`, `ClientOptions`, `FileSessionStore` | Default; async authorization and optional session persistence. | First transfer; session. |
-| Buckets | `BucketsClient::{get,list,create,update,delete}` | Default CRUD; advanced settings use preview. | Bucket lookup. |
-| Objects and metadata | `FilesClient::{list_names,list_versions,info_by_id,info_by_name,hide,reveal,delete_version}` | Preview; stream errors may occur after earlier pages. | Listing. |
-| Uploads | `upload`, `UploadFile`, `UploadStream`, `UploadOptions` | Preview; source replayability and verification matter. | File and SSE-C upload. |
-| Downloads | `download_content`, `download_by_id`, `head_by_name`, `head_by_id`, `parallel_download` | Preview; read to completion and inspect verification. | Download by ID. |
-| Keys | `KeysClient::{create,list,delete}`, `CreateKeyOptions`, `Key` | Preview; created key secret requires careful handling. | List capabilities. |
-| Private downloads | `UrlClient::{auth_token,auth_url}`, `DownloadToken` | Preview; token is a bearer credential. | Prefix token. |
-| Copy and compose | `copy`, `ComposePart`, `ComposeOptions`, `compose` | Preview; part constraints and uncertain outcomes apply. | Copy and compose. |
-| Replication | `ReplicationConfiguration`, `setup_replication`, `replication_status` | Preview; setup does not prove delivery. | Reference only. |
-| Sync | `sync`, `SyncOptions`, `SyncResult` | Preview; supported desktop/server platforms; partial result on error. | Dry run. |
-| Encryption | `SseCustomerKey`, `UploadOptions::with_sse_b2`, `customer_key` | Preview; retain customer keys. | SSE-C upload. |
-| Object Lock | `FileRetention`, `update_retention`, `update_legal_hold` | Preview; bucket configuration and service permissions apply. | Reference only. |
-| Notifications | `notification_rules`, `set_notification_rules`, `verify_and_parse` | Preview; verify raw payload before parsing. | Signature and event parsing. |
-| Progress | upload, download and parallel-download option callbacks | Preview; progress is not a success result. | Download progress. |
-| Errors and retries | `Error`, `ErrorKind`, `retry` | Default; operation-specific semantics. | Reference only. |
-| Transport and testing | `HttpTransport`, `Simulator` | Default transport seam; simulator requires `simulator`. | Reference only. |
-| Low-level Native calls | `Client::post_json` | Default; callers own request and response handling. | Reference only. |
-| S3, standalone CLI, verbose switch | None in this crate | Use a separate S3-compatible tool where needed. | Not supported. |
+| Area | Entry point | Signature or key types | Availability | Example |
+| --- | --- | --- | --- | --- |
+| Client/auth | `Client::new` | `ClientOptions`, `FileSessionStore` | Default | First transfer; session |
+| Buckets | `client.buckets()` | `BucketsClient`, `BucketId` | Default; advanced settings preview | Buckets |
+| Objects | `list_names`, `list_versions`, `delete_version` | `FileEntry`, `ListOptions`, `FileId` | Preview | Listing |
+| Upload | `upload` | `UploadBody`, `UploadOptions`, `UploadResult` | Preview | Upload |
+| Download | `download_content`, `download_by_id` | `BucketName`, `DownloadOptions`, `DownloadReader` | Preview | Download |
+| Keys | `keys().create` | `CreateKeyOptions`, `Capability`, `CreatedKey` | Preview | Scoped key |
+| Private downloads | `urls().auth_url` | `BucketRef`, `AuthorizedUrl`, `DownloadToken` | Preview | Authorized URL |
+| Copy/compose | `copy`, `compose` | `CopyOptions`, `ComposePart`, `ComposeOptions` | Preview | Copy; compose |
+| Replication | `setup_replication`, `replication_status` | `ReplicationConfiguration` | Preview | Replication reference |
+| Sync | `sync` | `SyncOptions`, `Comparator`, `SyncResult` | Preview | Dry run |
+| Encryption | `UploadOptions::with_customer_key` | `SseCustomerKey` | Preview | SSE-C upload |
+| Object Lock | `update_retention`, `update_legal_hold` | `FileRetention`, `UpdateRetentionOptions`, `LegalHold` | Preview | Retention |
+| Notifications | `verify_and_parse` | `WebhookSecret` | Preview | Webhook |
+| Progress | `DownloadOptions::with_progress` | Callback receives completed bytes and `Option<u64>` total | Preview | Download |
+| Errors/retries | `Error::kind`, `Error::is_retryable` | `ErrorKind`, `Error` | Default | Error handling |
+| Transport/testing | `ClientOptions::with_transport` | `HttpTransport`, `Simulator` | Default transport seam; simulator feature | Offline test |
+| Low-level | `Client::post_json` | Typed JSON request and response | Default | Source reference |
+
+### Type cheat sheet
+
+| Type and import | Meaning |
+| --- | --- |
+| `backblaze::types::BucketId` | Service-assigned bucket identifier, used for writes and listing. |
+| `backblaze::types::BucketName` | Validated bucket name, used for downloads by name. |
+| `backblaze::types::BucketRef` | Trusted bucket ID/name pair for URL operations. |
+| `backblaze::types::FileId` | Identifier of one file version or unfinished upload. |
+| `backblaze::UploadBody` | Input accepted by upload, including replayable and single-pass sources. |
+| `backblaze::UploadResult` | Uploaded version plus whole-file verification status. |
+| `backblaze::sync::Comparator` | Policy used to compare local and remote files for sync. |
+| `backblaze::notifications::WebhookSecret` | Secret used to verify incoming webhook signatures. |
+| `backblaze::urls::DownloadToken` | Secret bearer credential for authorized private downloads. |
 
 ## Learn more
 
-- [SDK README](../README.md), [source](../src/lib.rs), and [changelog](../CHANGELOG.md).
-- [B2 contracts and recorded service behavior](b2-contracts.md).
-- [Testing guide](testing.md) and [product specifications](product-specs/README.md).
+- [SDK README](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/README.md), [source](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/lib.rs), and [changelog](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/CHANGELOG.md).
+- [B2 contracts and recorded service behavior](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/docs/b2-contracts.md).
+- [Testing guide](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/docs/testing.md) and [product specifications](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/docs/product-specs/README.md).
 - [B2 Native API documentation](https://www.backblaze.com/apidocs/introduction-to-the-b2-native-api).
 - [B2 S3 Compatible API](https://www.backblaze.com/docs/cloud-storage-s3-compatible-api).
-
-## Notes for the doc writers (not for publication)
-
-The task order follows the Go guide while describing Rust’s async, error and feature model. Reference-only entries are marked in the table; they should not be presented as live-verified examples. Before publication, refresh the source pin and release status, have service owners review Object Lock, replication, notification and SSE-C guidance, and run appropriate examples with scoped credentials in dedicated resources. Do not infer support or an SLA from this draft.
-
-## Example verification (editorial; not for publication)
-
-The checked-in first-transfer example and companion workflow functions are compiled with Cargo; see the PR verification results for exact commands and outcomes. The default build checks feature-disabled fallback paths, while `--features unstable-data-plane` checks the transfer code and all companion functions. `cargo test --doc --all-features` checks crate doctests. Compilation does not execute these functions or prove live behavior, account permissions, cleanup, replication delivery, or webhook delivery. No live B2 run is claimed by this draft.
-
-## Editorial source links (retain useful links; remove this index if the CMS generates one)
-
-The source pin above identifies the API revision audited for this guide. Start with [client](../src/client.rs), [buckets](../src/buckets/mod.rs), [files](../src/files/mod.rs), [uploads](../src/files/upload.rs), [downloads](../src/files/download.rs), [keys](../src/keys.rs), [sync](../src/sync/mod.rs), [notifications](../src/notifications.rs), and [feature declarations](../Cargo.toml). The repository-relative links follow the reader’s checkout; use commit-pinned URLs when publishing a versioned page.
