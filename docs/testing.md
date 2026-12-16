@@ -70,7 +70,7 @@ still determine which code is compiled.
 
 Line coverage shows which library lines ran. Mutation testing checks whether the
 assertions detect changes to those lines. The [mutation gate](#mutation-checks) from
-[#168](https://github.com/backblaze-labs/b2-sdk-rust/issues/168) checks PR diffs and
+[#168](https://github.com/Backblaze/b2-sdk-rust/issues/168) checks PR diffs and
 requires a crate-wide run before release.
 
 ## The in-crate simulator

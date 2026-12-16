@@ -23,7 +23,7 @@ release notes and tag agree. Version `0.0.0` is rejected by the tag gate.
 To enable automated publication, a repository administrator must:
 
 - Verify the `crates-io` GitHub environment requires maintainer approval and is restricted
-  to release tags. Configure a crates.io trusted publisher for owner `backblaze-labs`,
+  to release tags. Configure a crates.io trusted publisher for owner `Backblaze`,
   repository `b2-sdk-rust`, workflow `release.yml`, and environment `crates-io`. The official,
   SHA-pinned `rust-lang/crates-io-auth-action` obtains a short-lived publishing token and
   revokes it after the job; no long-lived crates.io secret is stored in GitHub. If crates.io
@@ -75,7 +75,7 @@ A security or bug-fix patch never ships bundled with a breaking change. If both 
 ## Security and quality gate
 
 A release is held while any solvable security or quality finding is open on the
-[Security tab](https://github.com/backblaze-labs/b2-sdk-rust/security). `make release-check` runs the
+[Security tab](https://github.com/Backblaze/b2-sdk-rust/security). `make release-check` runs the
 gate and exits non-zero to hold:
 
 | Source | Holds the release when | Clear it by |

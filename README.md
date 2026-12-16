@@ -1,12 +1,11 @@
 # Backblaze B2 SDK for Rust
 
-[![CI](https://github.com/backblaze-labs/b2-sdk-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/backblaze-labs/b2-sdk-rust/actions/workflows/ci.yml)
+[![CI](https://github.com/Backblaze/b2-sdk-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/Backblaze/b2-sdk-rust/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/backblaze.svg)](https://crates.io/crates/backblaze)
 [![docs.rs](https://img.shields.io/docsrs/backblaze)](https://docs.rs/backblaze)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A Rust SDK for [Backblaze B2 Cloud Storage](https://www.backblaze.com/cloud-storage), currently
-incubating in [Backblaze Labs](https://github.com/backblaze-labs).
+A Rust SDK for [Backblaze B2 Cloud Storage](https://www.backblaze.com/cloud-storage).
 
 Minimum supported Rust version: **1.88.0**.
 
