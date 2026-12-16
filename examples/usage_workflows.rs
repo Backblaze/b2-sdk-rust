@@ -7,6 +7,65 @@ mod workflows {
     use backblaze::{Client, Error, UploadFile, UploadOptions};
     use std::path::Path;
 
+    mod first_transfer {
+        #[tokio::main]
+        async fn main() -> Result<(), Box<dyn std::error::Error>> {
+            use backblaze::files::download::DownloadOptions;
+            use backblaze::{Client, ClientOptions, UploadOptions};
+            use bytes::Bytes;
+            use tokio::io::AsyncReadExt;
+
+            let id = std::env::var("B2_APPLICATION_KEY_ID")?;
+            let key = std::env::var("B2_APPLICATION_KEY")?;
+            let bucket_name = std::env::var("B2_BUCKET_NAME")?;
+            let client = Client::new(id, key, ClientOptions::new()).await?;
+            let bucket = client.buckets().get(&bucket_name).await?;
+            let name = format!(
+                "rust-sdk-guide/{}-{}.txt",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_nanos()
+            );
+            let files = client.files();
+            let uploaded = files
+                .upload(
+                    &bucket.bucket_id,
+                    &name,
+                    Bytes::from_static(b"Hello from B2!\n"),
+                    UploadOptions::default(),
+                )
+                .await?;
+            let version = uploaded.into_version();
+            let transfer: Result<(), Box<dyn std::error::Error>> = async {
+                let mut reader = files
+                    .download_by_id(&version.file_id, DownloadOptions::default())
+                    .await?;
+                let mut contents = Vec::new();
+                reader.read_to_end(&mut contents).await?;
+                if contents != b"Hello from B2!\n" {
+                    return Err("downloaded bytes differ".into());
+                }
+                println!(
+                    "Read {} bytes; verification: {:?}",
+                    contents.len(),
+                    reader.verification()
+                );
+                Ok(())
+            }
+            .await;
+            let cleanup = files
+                .delete_version(&version.file_id, &name, Default::default())
+                .await;
+            if let Err(error) = &cleanup {
+                eprintln!("Could not delete example version {name}: {error}");
+            }
+            transfer?;
+            cleanup?;
+            Ok(())
+        }
+    }
+
     // BEGIN buckets
     async fn buckets(client: &Client, name: &str) -> Result<(), Error> {
         let bucket = client.buckets().get(name).await?;
@@ -28,6 +87,7 @@ mod workflows {
             .with_concurrency(2)
             .with_resume(true);
         let result = client.files().upload(bucket, name, source, options).await?;
+        let _version_id = &result.version().file_id;
         println!(
             "Whole-file verification: {:?}",
             result.whole_file_verification()
@@ -128,6 +188,7 @@ mod workflows {
         client: &Client,
         bucket: &BucketId,
         root: &Path,
+        perform_sync: bool,
     ) -> Result<(), backblaze::sync::SyncError> {
         use backblaze::sync::{Comparator, SyncOptions, sync};
         let options = SyncOptions::default()
@@ -139,6 +200,17 @@ mod workflows {
             result.uploaded().len(),
             result.skipped().len()
         );
+        if perform_sync {
+            let result = sync(
+                client,
+                bucket,
+                "backup/",
+                root,
+                SyncOptions::default().with_compare(Comparator::Sha1),
+            )
+            .await?;
+            println!("Uploaded {} files", result.uploaded().len());
+        }
         Ok(())
     }
     // END sync
@@ -180,12 +252,19 @@ mod workflows {
 
     // BEGIN webhook
     fn webhook(
-        body: &[u8],
-        signature: &str,
+        request: http::Request<bytes::Bytes>,
         secret: Vec<u8>,
     ) -> Result<usize, backblaze::notifications::WebhookError> {
-        use backblaze::notifications::{WebhookSecret, verify_and_parse};
-        let events = verify_and_parse(body, signature, &WebhookSecret::new(secret))?;
+        use backblaze::notifications::{
+            SIGNATURE_HEADER, WebhookError, WebhookSecret, verify_and_parse,
+        };
+        // The HTTP server must limit the raw body before buffering it.
+        let signature = request
+            .headers()
+            .get(SIGNATURE_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .ok_or(WebhookError::InvalidSignature)?;
+        let events = verify_and_parse(request.body(), signature, &WebhookSecret::new(secret))?;
         Ok(events.len())
     }
     // END webhook
@@ -198,7 +277,7 @@ mod workflows {
             .auth_token(bucket, "public/", Duration::from_secs(3600))
             .await?;
         // Send token.expose() only to the intended recipient over a secure channel.
-        let _ = token;
+        let _token_string: &str = token.expose();
         Ok(())
     }
     // END token
@@ -213,6 +292,14 @@ mod workflows {
     }
     // END session
 
+    // BEGIN client_options
+    fn client_options() -> backblaze::ClientOptions {
+        backblaze::ClientOptions::new()
+            .with_api_base("https://api.backblazeb2.com")
+            .with_user_agent_suffix("my-app/1.0")
+    }
+    // END client_options
+
     // BEGIN scoped_key
     async fn scoped_key(client: &Client, bucket: BucketId) -> Result<(), Error> {
         use backblaze::keys::CreateKeyOptions;
@@ -225,7 +312,7 @@ mod workflows {
             .build()?;
         let created = client.keys().create("reports-reader", options).await?;
         // Store created.application_key securely; it is returned only at creation.
-        let _ = created;
+        let _secret: &str = created.application_key.expose();
         Ok(())
     }
     // END scoped_key
@@ -302,7 +389,7 @@ mod workflows {
             .auth_url(&reference, name, Duration::from_secs(3600), None)
             .await?;
         // Deliver this bearer URL securely to the intended recipient.
-        let _ = url;
+        let _url_string: &str = url.expose();
         Ok(())
     }
     // END authorized_url
@@ -320,6 +407,82 @@ mod workflows {
         }
     }
     // END classify_error
+
+    // BEGIN copy_with_retention
+    async fn copy_with_retention(
+        client: &Client,
+        source: &FileId,
+        bucket: &BucketId,
+        name: &str,
+    ) -> Result<(), Error> {
+        use backblaze::files::copy::CopyOptions;
+        use backblaze::files::retention::{FileRetention, UpdateRetentionOptions};
+        use backblaze::types::RetentionMode;
+        use std::time::{Duration, SystemTime};
+        let version = client
+            .files()
+            .copy(source, bucket, name, CopyOptions::default())
+            .await?;
+        let retention = FileRetention::new(
+            RetentionMode::Governance,
+            SystemTime::now() + Duration::from_secs(86_400),
+        );
+        let updated = client
+            .files()
+            .update_retention(
+                &version.file_id,
+                name,
+                Some(retention),
+                UpdateRetentionOptions::default(),
+            )
+            .await?;
+        println!("Retention state: {:?}", updated.retention);
+        Ok(())
+    }
+    // END copy_with_retention
+
+    // BEGIN replication
+    async fn configure_replication(
+        source: &Client,
+        source_id: &BucketId,
+        destination: &Client,
+        destination_id: &BucketId,
+        source_key: &str,
+        destination_key: &str,
+    ) -> Result<(), Error> {
+        use backblaze::buckets::replication_helper::{ReplicationOptions, setup_replication};
+        let _setup = setup_replication(
+            &source.buckets(),
+            source_id,
+            &destination.buckets(),
+            destination_id,
+            source_key,
+            destination_key,
+            ReplicationOptions::default(),
+        )
+        .await?;
+        Ok(())
+    }
+    // END replication
+
+    // BEGIN retry
+    async fn retry_bucket_lookup(client: &Client, name: &str) -> Result<(), Error> {
+        use std::time::Duration;
+        for attempt in 0..3 {
+            match client.buckets().get(name).await {
+                Ok(bucket) => {
+                    println!("{}", bucket.bucket_id);
+                    return Ok(());
+                }
+                Err(error) if error.is_retryable() && attempt < 2 => {
+                    tokio::time::sleep(error.retry_after().unwrap_or(Duration::from_secs(1))).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        unreachable!()
+    }
+    // END retry
 }
 
 fn main() {
