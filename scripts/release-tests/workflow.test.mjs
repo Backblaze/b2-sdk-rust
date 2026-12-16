@@ -149,13 +149,10 @@ test('PR and merge queue require the diff mutation check', () => {
   assert.deepEqual(mutations.jobs.diff_gate.needs, ['plan', 'mutants']);
 });
 
-test('release verification requires a full mutation run for the verified commit', () => {
-  const step = jobs.verify_tag.steps.find(step => step.run?.includes('scripts/require-mutation-run.sh'));
-  assert.ok(step);
-  assert.equal(step.env.RELEASE_SHA, '${{ steps.verify.outputs.commit }}');
-  assert.equal(step.run, 'scripts/require-mutation-run.sh "$RELEASE_SHA"');
-  assert.equal(step.if, undefined);
-  assert.equal(step['continue-on-error'], undefined);
+test('release verification does not hard-require a full mutation run (advisory, see #290)', () => {
+  const steps = jobs.verify_tag.steps;
+  assert.ok(!steps.some(step => step.run?.includes('require-mutation-run.sh')));
+  assert.ok(steps.some(step => step.run?.includes('scripts/release_tag.py')));
 });
 
 test('the release commit schedules its own full mutation run when it reaches main', () => {
