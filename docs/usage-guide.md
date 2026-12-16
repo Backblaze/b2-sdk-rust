@@ -121,7 +121,7 @@ async fn buckets(client: &Client, name: &str) -> Result<(), Error> {
 
 `client.files().upload` accepts an `UploadBody`, bucket ID, name and `UploadOptions`. Use `Bytes` for small in-memory content or `UploadFile::open` for a replayable local file. Inspect `UploadResult::whole_file_verification()` to distinguish verified from unavailable whole-file verification. [Upload API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/upload.rs)
 
-Set `part_size` and `concurrency` for multipart transfers. The SDK buffers parts, so account for concurrency multiplied by part size. Non-final parts must satisfy the B2 minimum.
+Set `part_size` and `concurrency` for multipart transfers. The SDK buffers parts, so account for concurrency multiplied by part size. Non-final parts must satisfy the B2 minimum. The authorization response reports the account's minimum and recommended part sizes. B2 requires non-final parts of at least 5 MB and allows at most 10,000 parts, so choose a `part_size` of at least the file size divided by 10,000; a 2 GB file at 10 MB parts is about 200 parts.
 
 The following example opens a local file and selects a part size and concurrency. It enables resume so a compatible unfinished transfer can be reused. The returned result contains the file version and an explicit whole-file verification state; do not treat unavailable verification as a checksum match.
 
@@ -152,7 +152,7 @@ async fn upload(
 
 ### Resume a failed multipart upload
 
-Use `UploadOptions::with_resume(true)` with a replayable source and the original part layout and metadata. Resume verifies compatibility before reusing parts. SSE-C resume also needs a stable matching customer key ID. Keep the original source unchanged. An error can expose an unfinished ID through `Error::orphaned_file_id()`. [Resume implementation](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs)
+Use `UploadOptions::with_resume(true)` with a replayable source and the original part layout and metadata. Resume verifies compatibility before reusing parts. SSE-C resume also needs a stable matching customer key ID. Keep the original source unchanged. An error can expose an unfinished ID through `Error::orphaned_file_id()`. [Resume implementation](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs) After a crash or restart, call `upload` again with the same bucket, name, source and options; with resume enabled the SDK lists unfinished uploads for that bucket and name and reuses a compatible one, so you do not need to keep the unfinished file ID yourself.
 
 Keep the original file and options stable between attempts. Resume applies to multipart uploads, and a mismatch can cause an error rather than reuse. A lost response can leave an uncertain remote outcome; inspect errors before retrying or cleaning up.
 
@@ -230,7 +230,7 @@ The example collects the full body in memory for clarity. For large files, copy 
 
 ## Manage files
 
-`FileEntry` is non-exhaustive: `File(FileVersion)`, `HideMarker(VersionMarker)`, `Started(VersionMarker)`, `Folder(String)`, and `Unknown`. A `FileVersion` contains `file_name`, `content_length`, and `upload_timestamp: B2TimestampMillis`. The timestamp is milliseconds since the Unix epoch and has no `Display`; convert its `.0` with a checked integer conversion and `SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(...))`, then format using your application's time library. See the listing example in [usage_workflows.rs](../examples/usage_workflows.rs).
+`FileEntry` is non-exhaustive: `File(FileVersion)`, `HideMarker(VersionMarker)`, `Started(VersionMarker)`, `Folder(String)`, and `Unknown`. A `FileVersion` contains `file_name`, `content_length`, and `upload_timestamp: B2TimestampMillis`. The timestamp is milliseconds since the Unix epoch and has no `Display`; convert its `.0` with a checked integer conversion and `SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(...))`, then format using your application's time library. See the listing example in [usage_workflows.rs](../examples/usage_workflows.rs). For a readable time, `.0` is an `i64` of milliseconds: with the `chrono` crate, `chrono::DateTime::from_timestamp_millis(file.upload_timestamp.0)` returns an `Option<DateTime<Utc>>`.
 
 
 `list_names` and `list_versions` return streams; consume them and handle errors. `ListOptions` configures prefix, delimiter and page size. Folder entries are listing prefixes, not file versions. Use `info_by_id` or `info_by_name` for metadata, `hide` to create a hide marker, `reveal` to remove a current marker, and `delete_version` to delete a specific ID and name. [Files API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/mod.rs)
@@ -645,17 +645,17 @@ use backblaze::Error;
 fn classify_error(error: &Error) {
     use backblaze::ErrorKind;
     match error.kind() {
+        _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
         ErrorKind::Api if error.is_not_found() => eprintln!("Object not found"),
         ErrorKind::Api => {
             eprintln!("B2 status {:?}, code {:?}", error.status(), error.b2_code())
         }
-        _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
         _ => eprintln!("Operation failed: {error}"),
     }
 }
 ```
 
-`ErrorKind` is non-exhaustive: match the cases your application understands and keep a fallback. Its variants include `Api`, `Transport`, `Timeout`, `RefreshStalled`, `ChecksumMismatch`, `InvalidUrlHost`, `InvalidConfig`, `SessionStore`, `ReplicationUnreadable`, `ReplicationPartial`, `ObjectLockUnreadable`, `Serialization`, `StreamIo`, `NonReplayableUpload` (preview), `Unsupported`, `Cancelled`, and `PartialFailure`. API errors may carry an HTTP status and B2 code; local and transport errors may not. A 401 `access_denied` can indicate missing permission (or a token problem); a 403 may also carry `access_denied`. A 404 is classified as not found, as is 400 `file_not_present`; inspect both `status()` and `b2_code()` rather than treating every denial as missing. The SDK already retries eligible transient transport failures, throttling and server errors according to its retry policy, and handles authorization refresh; a final retryable error still needs operation-specific idempotency and outcome checks before an application retries. See the error example in [usage_workflows.rs](../examples/usage_workflows.rs).
+`ErrorKind` is non-exhaustive: match the cases your application understands and keep a fallback. Its variants include `Api`, `Transport`, `Timeout`, `RefreshStalled`, `ChecksumMismatch`, `InvalidUrlHost`, `InvalidConfig`, `SessionStore`, `ReplicationUnreadable`, `ReplicationPartial`, `ObjectLockUnreadable`, `Serialization`, `StreamIo`, `NonReplayableUpload` (preview), `Unsupported`, `Cancelled`, and `PartialFailure`. API errors may carry an HTTP status and B2 code; local and transport errors may not. A 401 `access_denied` can indicate missing permission (or a token problem); a 403 may also carry `access_denied`. A 404 is classified as not found, as is 400 `file_not_present`; inspect both `status()` and `b2_code()` rather than treating every denial as missing. The SDK already retries eligible transient transport failures, throttling and server errors according to its retry policy, and handles authorization refresh; a final retryable error still needs operation-specific idempotency and outcome checks before an application retries. See the error example in [usage_workflows.rs](../examples/usage_workflows.rs). There is no `is_permission_denied` helper: treat `status()` of 401 or 403 with `b2_code()` equal to `Some("access_denied")` as missing permission, and keep it separate from `is_not_found`. `is_retryable` is true for transport and timeout errors and for HTTP 408, 429, 500, 502, 503 and 504; a 401 is handled by the SDK's authorization refresh and is not reported as retryable. Check `is_retryable` before the general `ErrorKind::Api` arm, as in the example, or retryable API errors such as 429 and 503 will never reach it.
 
 
 `Error::kind`, `status`, `b2_code`, `is_not_found`, `is_conflict`, `is_retryable` and `is_lock_refusal` provide structured information. A retryable classification is not permission to blindly repeat every operation: consider idempotency and unknown outcomes. Check `orphaned_file_id` when multipart cleanup reports an unfinished upload and pass the ID to [`FilesClient::cancel_large_file`](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/files/large_upload.rs). [Error API](https://github.com/backblaze-labs/b2-sdk-rust/blob/v0.1.0/src/error.rs)

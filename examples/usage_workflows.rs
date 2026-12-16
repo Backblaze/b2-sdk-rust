@@ -311,11 +311,11 @@ mod workflows {
     fn classify_error(error: &Error) {
         use backblaze::ErrorKind;
         match error.kind() {
+            _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
             ErrorKind::Api if error.is_not_found() => eprintln!("Object not found"),
             ErrorKind::Api => {
                 eprintln!("B2 status {:?}, code {:?}", error.status(), error.b2_code())
             }
-            _ if error.is_retryable() => eprintln!("Retryable failure after SDK retries"),
             _ => eprintln!("Operation failed: {error}"),
         }
     }
