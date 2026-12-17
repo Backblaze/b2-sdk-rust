@@ -3,10 +3,14 @@
 CHANGIE := go run github.com/miniscruff/changie@v1.24.0
 BASE_REF ?= origin/main
 
-.PHONY: verify fmt fmt-check clippy test doc review-test release-test zizmor review-metrics changelog-check changelog-new release-check release-tag-check
+.PHONY: verify fmt fmt-check clippy test doc review-test release-test zizmor review-metrics changelog-check changelog-new release-check release-tag-check semver-check
 
 verify: fmt-check clippy test doc review-test
 	@echo "verify: OK"
+
+# The tool defaults to the latest published crates.io version as its baseline.
+semver-check:
+	cargo semver-checks
 
 fmt:
 	cargo fmt --all
