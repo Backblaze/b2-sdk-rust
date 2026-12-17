@@ -11,6 +11,16 @@ Release preparation and signing instructions are in [RELEASE.md](RELEASE.md).
 
 Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until the next release. Add one with `make changelog-new` (see [CONTRIBUTING.md](CONTRIBUTING.md#changelog-entries)).
 
+## [0.1.2] - 2026-12-17
+
+### Fixed
+
+- Remove the AI review workflow, which skipped both review jobs because its required API key is not configured.
+- The crate's `repository` metadata now points to <https://github.com/Backblaze/b2-sdk-rust>, the project's home in the Backblaze organization. Old `backblaze-labs` URLs redirect.
+- File-backed multipart uploads, resumed or fresh, now report progress through the full file length.
+
+[0.1.2]: https://github.com/Backblaze/b2-sdk-rust/compare/v0.1.1...v0.1.2
+
 ## [0.1.1] - 2026-12-16
 
 ### Fixed
