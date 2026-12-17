@@ -112,3 +112,7 @@ the paths it changes (the `review-risk` check). Details: [docs/review-process.md
 Commit with a Conventional-Commits subject (`feat:`, `fix:`, `docs:`, ...), push your branch to your
 fork and open a pull request. Fill in the template, including Risk and How to revert. A maintainer will
 review it and respond within two weeks.
+
+The internal-reference guard scans added lines in pull requests. For a legitimate
+public reference, add its exact value and a public rationale to
+`.github/internal-reference-allowlist.txt`; keep entries narrowly scoped.

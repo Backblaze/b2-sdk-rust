@@ -1,0 +1,42 @@
+# The PR checkout supplies the scanner and allowlist; this catches accidents, not tampering.
+name: Internal reference guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  internal-reference-guard:
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Scan pull request
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          guard=(python3 scripts/internal_reference_guard.py --allowlist .github/internal-reference-allowlist.txt)
+          status=0
+          printf '%s\n' "$PR_TITLE" | "${guard[@]}" --text 'PR title' || status=1
+          printf '%s\n' "$PR_BODY" | "${guard[@]}" --text 'PR body' || status=1
+          git rev-list "$BASE_SHA..$HEAD_SHA" > "$RUNNER_TEMP/commits"
+          while IFS= read -r sha; do
+            message=$(git show -s --format=%B "$sha")
+            printf '%s\n' "$message" | "${guard[@]}" --text "commit $sha" || status=1
+          done < "$RUNNER_TEMP/commits"
+          git diff --no-ext-diff --no-color --unified=0 "$BASE_SHA...$HEAD_SHA" -- |
+            "${guard[@]}" || status=1
+          exit "$status"
