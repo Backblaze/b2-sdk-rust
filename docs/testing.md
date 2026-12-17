@@ -37,6 +37,13 @@ make verify   # the one gate: fmt check, clippy -D warnings, tests, docs, review
 `make verify` ends with `verify: OK` when it is healthy. It mirrors CI. Run it before you report a task
 complete and paste the output. If a test fails, fix the code, not the test.
 
+## Public API compatibility
+
+The non-required API compatibility workflow runs `make semver-check` on pull requests, except Dependabot events under the repository-wide CI policy. The workflow caches the installed tool by version.
+Install `cargo-semver-checks` 0.52.0 with `cargo install --locked --version 0.52.0 cargo-semver-checks` to run it locally. It compares against the latest published crates.io release, not the base branch, and uses the package version to decide whether a change is allowed: an incompatible change requires a minor bump while the major version is zero, or a major bump after 1.0. A patch or unchanged version does not declare a breaking change. A failed check also fails for infrastructure errors; investigate the output rather than assuming a breaking API.
+
+The tool checks its default feature selection on Linux; it excludes features named `unstable-*`, including this crate's preview data plane. It cannot detect every kind of API break, and platform-specific and preview APIs still need review. The workflow is non-required initially and can be made required later after it has been evaluated.
+
 ## Line-coverage gate
 
 The Linux CI coverage job runs the all-feature unit, integration and loopback wire suites.

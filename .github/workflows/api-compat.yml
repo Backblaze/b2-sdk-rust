@@ -1,0 +1,36 @@
+name: API compatibility
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-compat-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  api-compat:
+    name: api compatibility
+    if: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SEMVER_CHECKS_VERSION: 0.52.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: semver_cache
+        with:
+          path: ~/.cargo/bin/cargo-semver-checks
+          key: cargo-semver-checks-${{ env.SEMVER_CHECKS_VERSION }}-${{ runner.os }}
+      - if: steps.semver_cache.outputs.cache-hit != 'true'
+        run: cargo install --locked --version "$SEMVER_CHECKS_VERSION" cargo-semver-checks
+      # The tool uses the latest crates.io release by default, not the base branch.
+      # Its version-aware checks allow a breaking pre-1.0 minor (or 1.0+ major)
+      # bump while still rejecting undeclared breaks at the same or patch version.
+      - run: make semver-check
