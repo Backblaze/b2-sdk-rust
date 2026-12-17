@@ -11,9 +11,7 @@ owner: team:applied-ai
 
 Recurring findings and the incidents behind them. Each lesson names the class of
 bug, where it was caught or missed, and where it is now enforced (a test, a lint,
-a hook, `AGENTS.md` or `REVIEW.md`). Add a reviewer eval case
-([`evals/reviewer/`](../evals/reviewer/README.md)) for every lesson that came from
-a revert or an incident.
+a hook, `AGENTS.md` or `REVIEW.md`). Record lessons from reverts and incidents.
 
 ## Lessons
 

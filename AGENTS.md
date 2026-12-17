@@ -19,7 +19,6 @@ This is a map, not a manual. Follow the pointers to the real source of truth.
 | [`.claude/skills/`](.claude/skills/ai-native-sdlc/SKILL.md) | The AI-native SDLC plays; start with `ai-native-sdlc`. |
 | [`REVIEW.md`](REVIEW.md) | Review passes, the AI reviewer contract, how to answer findings, who approves. |
 | [`docs/review-process.md`](docs/review-process.md) | Review layers, risk tiers ([`.github/review-policy.json`](.github/review-policy.json)), metrics, admin setup. [`docs/review-lessons.md`](docs/review-lessons.md) holds recurring findings. |
-| [`evals/reviewer/`](evals/reviewer/README.md) | Reviewer eval cases from past bugs and clean PRs. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor setup, contribution license grant, changelog entries. |
 | [`RELEASE.md`](RELEASE.md) | Release steps and the `make release-check` security gate. |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting and the security-relevant areas. |

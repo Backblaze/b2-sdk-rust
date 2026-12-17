@@ -103,7 +103,7 @@ person directing an agent owns its PR and names themselves on its `Directed by:`
 
 ### How review works
 
-Every PR gets an automated review and a security review; answer each finding with `Fixed`, `Wrong`,
+Review changes using [REVIEW.md](REVIEW.md); answer each finding with `Fixed`, `Wrong`,
 `Intentional` or `Didn't matter` and resolve the thread. How many human approvals a PR needs depends on
 the paths it changes (the `review-risk` check). Details: [docs/review-process.md](docs/review-process.md).
 
