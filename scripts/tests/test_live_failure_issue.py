@@ -40,20 +40,15 @@ class LiveFailureIssueTest(unittest.TestCase):
                 self.assertTrue(calls[0].startswith(action), calls)
 
 class LiveRepositoryGuardTest(unittest.TestCase):
-    # The repository moves from backblaze-labs to Backblaze; a guard naming only one owner
-    # silently skips the live run on the other side of the transfer.
-    def test_live_jobs_run_in_both_owners(self):
+    # The repository guard keeps forks from running live tests; the Backblaze transfer is complete.
+    def test_live_jobs_run_only_in_the_canonical_repository_on_main(self):
         workflow = (ROOT / ".github/workflows/live.yml").read_text()
         for job in ("test-live", "report-failure"):
             with self.subTest(job=job):
                 section = workflow.split(f"\n  {job}:\n", 1)[1]
                 guard = re.search(r"^    if: (.*)$", section, re.MULTILINE)[1]
-                # Parenthesized: a bare `a || b && c` would let one owner skip the main-only check.
-                self.assertIn(
-                    "(github.repository == 'backblaze-labs/b2-sdk-rust'"
-                    " || github.repository == 'Backblaze/b2-sdk-rust')",
-                    guard,
-                )
+                self.assertIn("github.repository == 'Backblaze/b2-sdk-rust'", guard)
+                self.assertNotIn("backblaze-labs", guard)
                 self.assertIn("github.ref == 'refs/heads/main'", guard)
 
 

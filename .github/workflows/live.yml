@@ -18,7 +18,7 @@ defaults:
 jobs:
   test-live:
     name: Live B2 tests
-    if: ${{ (github.repository == 'backblaze-labs/b2-sdk-rust' || github.repository == 'Backblaze/b2-sdk-rust') && github.ref == 'refs/heads/main' }}
+    if: ${{ github.repository == 'Backblaze/b2-sdk-rust' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     # 30 min sweeps + 8 min live + 15 min build + 7 min overhead + 5 min reserve.
     timeout-minutes: 65
@@ -109,7 +109,7 @@ jobs:
   report-failure:
     name: Report live-test failures
     needs: test-live
-    if: ${{ !cancelled() && (github.repository == 'backblaze-labs/b2-sdk-rust' || github.repository == 'Backblaze/b2-sdk-rust') && github.ref == 'refs/heads/main' && (needs.test-live.result == 'success' || needs.test-live.result == 'failure') }}
+    if: ${{ !cancelled() && github.repository == 'Backblaze/b2-sdk-rust' && github.ref == 'refs/heads/main' && (needs.test-live.result == 'success' || needs.test-live.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
