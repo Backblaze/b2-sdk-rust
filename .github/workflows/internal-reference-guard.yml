@@ -19,12 +19,24 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: Scan added lines
+      - name: Scan pull request
         shell: bash
         env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          guard=(python3 scripts/internal_reference_guard.py --allowlist .github/internal-reference-allowlist.txt)
+          status=0
+          printf '%s\n' "$PR_TITLE" | "${guard[@]}" --text 'PR title' || status=1
+          printf '%s\n' "$PR_BODY" | "${guard[@]}" --text 'PR body' || status=1
+          git rev-list "$BASE_SHA..$HEAD_SHA" > "$RUNNER_TEMP/commits"
+          while IFS= read -r sha; do
+            message=$(git show -s --format=%B "$sha")
+            printf '%s\n' "$message" | "${guard[@]}" --text "commit $sha" || status=1
+          done < "$RUNNER_TEMP/commits"
           git diff --no-ext-diff --no-color --unified=0 "$BASE_SHA...$HEAD_SHA" -- |
-            python3 scripts/internal_reference_guard.py --allowlist .github/internal-reference-allowlist.txt
+            "${guard[@]}" || status=1
+          exit "$status"
