@@ -1,3 +1,3 @@
 kind: Fixed
-body: Resumed multipart uploads now report progress through the full file length when uploading remaining parts.
+body: File-backed multipart uploads, resumed or fresh, now report progress through the full file length.
 time: 2026-12-17T13:08:54.504838-06:00

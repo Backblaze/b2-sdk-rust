@@ -3162,6 +3162,47 @@ async fn resume_credits_completed_parts_in_progress() {
 }
 
 #[tokio::test]
+async fn fresh_file_upload_reports_terminal_progress() {
+    let sim = Simulator::new();
+    let bucket = sim.seed("fresh-file-progress");
+    let client = Client::new(
+        "id",
+        "simulator-key",
+        ClientOptions::new()
+            .with_transport(Arc::new(sim.clone()))
+            .with_api_base("http://b2sim.invalid")
+            .with_danger_accept_any_host(),
+    )
+    .await
+    .unwrap();
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), vec![1; 21_000_000]).unwrap();
+    let source = backblaze::files::upload::UploadFile::open(file.path())
+        .await
+        .unwrap();
+    let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let output = calls.clone();
+    client
+        .files()
+        .upload(
+            &bucket,
+            "target",
+            source,
+            UploadOptions::default()
+                .with_part_size(5_000_000)
+                .with_concurrency(1)
+                .with_progress(move |done, total| output.lock().unwrap().push((done, total))),
+        )
+        .await
+        .unwrap();
+    let values = calls.lock().unwrap();
+    assert_eq!(values.last(), Some(&(21_000_000, Some(21_000_000))));
+    assert!(values.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+    assert!(values.iter().all(|(done, _)| *done <= 21_000_000));
+    assert_eq!(sim.calls().get("b2_upload_part"), Some(&5));
+}
+
+#[tokio::test]
 async fn resumed_file_upload_reports_terminal_progress() {
     let sim = Simulator::new();
     let bucket = sim.seed("resume-file-progress");
