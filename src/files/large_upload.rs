@@ -148,7 +148,7 @@ async fn part_attempt_body(
                             hash.update(&chunk);
                             left -= take;
                             if let Some(meter) = &meter {
-                                meter.observe(take as u64);
+                                meter.observe((size - left) as u64);
                             }
                             if left == 0 {
                                 let actual = Sha1Digest(hash.clone().finalize().into()).to_string();

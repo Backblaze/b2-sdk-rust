@@ -1,0 +1,3 @@
+kind: Fixed
+body: Resumed multipart uploads now report progress through the full file length when uploading remaining parts.
+time: 2026-12-17T13:08:54.504838-06:00
