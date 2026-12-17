@@ -1,4 +1,4 @@
-# Paths that always need a person (docs/review-process.md, layer 5), enforced once the
+# Paths that always need a person (docs/review-process.md, layer 4), enforced once the
 # ruleset requires code-owner review. No catch-all: other paths follow the review-risk tiers.
 
 # CI, review policy, agent gates and release tooling
@@ -6,7 +6,6 @@
 /.claude/hooks/                     @goanpeca @ffumero2003
 /.claude/settings.json              @goanpeca @ffumero2003
 /scripts/                           @goanpeca @ffumero2003
-/evals/                             @goanpeca @ffumero2003
 /Cargo.toml                         @goanpeca @ffumero2003
 /.changie.yaml                      @goanpeca @ffumero2003
 /REVIEW.md                          @goanpeca @ffumero2003

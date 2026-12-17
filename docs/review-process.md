@@ -24,12 +24,11 @@ system around it. The active rulesets require one approval, pull requests, linea
 | # | Layer | In this repo |
 |---|---|---|
 | 1 | Verification before the PR | `make verify` (the CI mirror); the rustfmt hook and the `cargo publish` gate in [`.claude/settings.json`](../.claude/settings.json); `/code-review`, `/security-review`, `/simplify` or the [`reviewer`](../.claude/agents/reviewer.md) and [`verifier`](../.claude/agents/verifier.md) subagents in a fresh context; [`AGENTS.md`](../AGENTS.md) kept short. |
-| 2 | AI review on every PR | `claude-review` in [`ai-review.yml`](../.github/workflows/ai-review.yml), following the REVIEW.md contract. Or managed Code Review for Claude Code at **Deep** depth (**admin**): this SDK holds credentials, so one missed bug is expensive. |
-| 3 | Security review on every PR | `security-review` in `ai-review.yml`, guided by [`security-review-instructions.txt`](../.github/security-review-instructions.txt); CodeQL, `cargo-audit` and zizmor. Review findings require human resolution; the active rulesets do not enforce conversation resolution. |
-| 4 | Blocking automated checks | `verify`, `changelog`, `review-risk`, `security-review`, `cargo-audit`, `zizmor`, CodeQL, listed as required in the proposed [`.github/rulesets/main.json`](../.github/rulesets/main.json), but not currently required by the active GitHub rulesets. The PR template asks for Testing, Risk and How to revert; the person who directed the change signs off. |
-| 5 | Risk-tiered human approval | The `review-risk` check (not currently a required check) with [`.github/review-policy.json`](../.github/review-policy.json) (see [Risk tiers](#risk-tiers)); [`CODEOWNERS`](../.github/CODEOWNERS) for paths that always need a person. |
-| 6 | Merge queue and staged release | The proposed ruleset enables a merge queue and workflows support `merge_group`; the active rulesets currently have no merge queue or required status checks. New behavior ships behind an `unstable-*` Cargo feature, releases go out as `-rc` first, and `cargo yank` plus a patch is the rollback ([RELEASE.md](../RELEASE.md)). |
-| 7 | Detection and improvement | Weekly [`review-metrics`](../.github/workflows/review-metrics.yml) with the revert guardrail and a circuit breaker; [`nightly-review`](../.github/workflows/nightly-review.yml) over existing code; [`reviewer-evals`](../.github/workflows/reviewer-evals.yml) built from past bugs. Every revert or incident asks which layer should have caught it. |
+| 2 | Security review and checks | Reviewers can use the [security review instructions](../.github/security-review-instructions.txt); CodeQL, `cargo-audit` and zizmor provide automated checks. Review findings require human resolution; the active rulesets do not enforce conversation resolution. |
+| 3 | Automated checks | The proposed [ruleset](../.github/rulesets/main.json) lists required checks, including `verify`, `changelog`, `cargo-audit`, `zizmor` and CodeQL; the active GitHub rulesets do not currently require checks. The PR template asks for Testing, Risk and How to revert; the person who directed the change signs off. |
+| 4 | Risk-tiered human approval | The `review-risk` check (not currently a required check) with [`.github/review-policy.json`](../.github/review-policy.json) (see [Risk tiers](#risk-tiers)); [`CODEOWNERS`](../.github/CODEOWNERS) for paths that always need a person. |
+| 5 | Merge queue and staged release | The proposed ruleset enables a merge queue and workflows support `merge_group`; the active rulesets currently have no merge queue or required status checks. New behavior ships behind an `unstable-*` Cargo feature, releases go out as `-rc` first, and `cargo yank` plus a patch is the rollback ([RELEASE.md](../RELEASE.md)). |
+| 6 | Detection and improvement | Weekly [`review-metrics`](../.github/workflows/review-metrics.yml) with the revert guardrail and a circuit breaker. Every revert or incident asks which layer should have caught it. |
 
 ## Risk tiers
 
@@ -40,14 +39,13 @@ takes the PR's riskiest file:
 
 | Tier | Paths (summary) | Human approvals |
 |---|---|---|
-| low | docs, examples, changelog fragments, tests | 0 once automated review and checks are green |
+| low | docs, examples, changelog fragments, tests | 0 once checks are green |
 | medium | other `src/`, `REVIEW.md`, `AGENTS.md`, agent configuration | 1 |
-| high | CI workflows, review policy, rulesets, agent hooks, `scripts/`, `evals/`, `Cargo.toml`, `.changie.yaml`, `src/auth`, `src/http`, `src/raw`, `src/s3`, `src/partner` | 2 |
+| high | CI workflows, review policy, rulesets, agent hooks, `scripts/`, `Cargo.toml`, `.changie.yaml`, `src/auth`, `src/http`, `src/raw`, `src/s3`, `src/partner` | 2 |
 
 - Authors outside `trustedAuthors` (and every bot or agent author) need one more.
-- The `needs-human-review` label forces at least one. The AI reviewer adds it when
-  it answers `Needs human review: yes`; that is the second classifier, asking
-  whether this change needs a person regardless of its paths. Anyone can add it.
+- The `needs-human-review` label forces at least one approval. Anyone can add it
+  when a change needs a person regardless of its paths.
 - Only human approvals count: bot, Copilot and agent approvals never do, and
   neither does the author's own.
 - On an agent-authored PR the body names the person who directed it
@@ -88,13 +86,8 @@ demand (`make review-metrics DAYS=30`). For merged PRs it reports:
 
 ## Improving the reviewer
 
-- Every revert or incident becomes a lesson in
-  [`review-lessons.md`](review-lessons.md) and a reviewer eval case
-  ([`evals/reviewer/`](../evals/reviewer/README.md)): the PR that caused it, and the
-  finding the reviewer should have made, confirmed by someone who knows that code.
-  Known-clean PRs go in as clean cases, to count noise.
-- When REVIEW.md, AGENTS.md, the review prompt or the model changes,
-  `reviewer-evals` rescores it; keep the change only if the score goes up.
+- Record each revert or incident as a lesson in [review-lessons.md](review-lessons.md),
+  including the PR and the finding that should have caught it.
 - Findings answered `Wrong` or `Didn't matter` more than once move into
   REVIEW.md's skip rules or the declined list in `review-lessons.md`.
 - A comment flagged twice is fixed at the source: a lint, a test, a hook, or a line
@@ -104,17 +97,14 @@ demand (`make review-metrics DAYS=30`). For merged PRs it reports:
 
 ## Repo admin setup
 
-- [ ] Add the `ANTHROPIC_API_KEY` repository secret (enables `ai-review`,
-      `nightly-review` and `reviewer-evals`), or enable managed Code Review for
-      Claude Code at Deep depth and drop the `claude-review` job.
 - [ ] Import [`.github/rulesets/main.json`](../.github/rulesets/main.json)
       (Settings → Rules → Rulesets → Import): pull request required, code-owner
       review, stale approvals dismissed, last-push approval, conversation
       resolution, required checks, merge queue, linear history, no force pushes.
 - [ ] Require approval for workflow runs from outside contributors (PR content is
-      untrusted input to the AI reviewers).
+      untrusted input to workflow runs).
 - [ ] Enable private vulnerability reporting.
-- [ ] Create the `skip-changelog`, `needs-human-review` and `nightly-review` labels.
+- [ ] Create the `skip-changelog` and `needs-human-review` labels.
 - [ ] Keep `trustedAuthors` and `CODEOWNERS` current; add a second owner per area.
 
 Not adopted yet: an LLM tier classifier (paths plus the `needs-human-review`

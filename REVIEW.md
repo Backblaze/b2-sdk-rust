@@ -35,8 +35,8 @@ Tag each finding with its pass.
   unknown response fields do not fail deserialization.
 - **Security**: secrets (application keys, auth tokens, SSE-C keys) never logged,
   `Debug`-printed or put in errors; capability checks fail closed; integer
-  conversions are checked (`try_from`, not `as`). The `security-review` job goes
-  deeper ([instructions](.github/security-review-instructions.txt)).
+  conversions are checked (`try_from`, not `as`). For a deeper security review,
+  see the [instructions](.github/security-review-instructions.txt).
 - **Compatibility**: public API changes per Cargo semver (a new public field on a
   non-`#[non_exhaustive]` struct, a new enum variant, a new trait method, a changed
   signature or an MSRV bump are breaking); returned shapes and defaults. Each needs
@@ -49,10 +49,8 @@ Tag each finding with its pass.
 
 ## AI reviewer contract
 
-The automated reviewer (the `AI review` workflow, managed Code Review,
-`/code-review`, or the `reviewer` subagent) follows these rules. Human reviewers
-hold it to them, and the code owners check periodically that it does (the
-`reviewer-evals` score and the weekly `review-metrics` report).
+Review agents, when used, follow these rules. Human reviewers hold them to these
+rules; code owners can use the weekly `review-metrics` report to assess results.
 
 1. **Read the whole repo, not just the diff.** Check the change against the PR's
    stated intent (body, linked issue, `intent/<slug>/`), `AGENTS.md` and this file.
@@ -82,8 +80,8 @@ hold it to them, and the code owners check periodically that it does (the
 8. **The summary's first line is a count**, for example
    `2 Important, 1 Nit, 0 Pre-existing`, or `No issues found.` when nothing needs
    fixing. Then `Needs human review: yes|no`, with a reason when yes (design
-   direction, a pattern others will copy, or a risky area); yes adds the
-   `needs-human-review` label. Then the round number and the reviewed commit.
+   direction, a pattern others will copy, or a risky area); a human can add the
+   `needs-human-review` label when appropriate. Then the round number and the reviewed commit.
 9. **Findings, never approvals.** An agent's approval never counts toward a
    required human approval.
 

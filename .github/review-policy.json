@@ -24,7 +24,6 @@
         ".claude/hooks/**",
         ".claude/settings.json",
         "scripts/**",
-        "evals/**",
         ".changie.yaml",
         "Cargo.toml",
         "build.rs"
