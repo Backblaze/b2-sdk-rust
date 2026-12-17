@@ -11,7 +11,7 @@ for tool in gh jq cargo; do
   command -v "$tool" >/dev/null || { echo "HOLD: $tool is not installed; the gate cannot run." >&2; exit 1; }
 done
 
-repo=${1:-backblaze-labs/b2-sdk-rust}
+repo=${1:-Backblaze/b2-sdk-rust}
 hold=0
 unverified=0
 

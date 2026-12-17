@@ -2,7 +2,7 @@
 type: Library
 title: B2 SDK for Rust architecture
 description: Module responsibilities and dependency boundaries for the async Backblaze B2 Native API client.
-resource: https://github.com/backblaze-labs/b2-sdk-rust/tree/main
+resource: https://github.com/Backblaze/b2-sdk-rust/tree/main
 tags: [architecture]
 status: draft
 stale_after: 2027-05-30T00:00:00Z

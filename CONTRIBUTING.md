@@ -25,7 +25,7 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Bug Reports & Feature Requests
 
-Head over to [Issues](https://github.com/backblaze-labs/b2-sdk-rust/issues) and provide plenty of
+Head over to [Issues](https://github.com/Backblaze/b2-sdk-rust/issues) and provide plenty of
 detail and context. Never paste application keys or auth tokens.
 
 Please report security vulnerabilities privately, as described in [SECURITY.md](SECURITY.md), not as

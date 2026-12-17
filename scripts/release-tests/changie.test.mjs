@@ -32,8 +32,8 @@ test('first release after 0.0.0 and subsequent release have correct generated fo
     }
     const first = readFileSync(join(work, '.changes/v0.1.0.md'), 'utf8');
     const next = readFileSync(join(work, '.changes/v0.1.1.md'), 'utf8');
-    assert.ok(first.includes('[0.1.0]: https://github.com/backblaze-labs/b2-sdk-rust/releases/tag/v0.1.0'));
-    assert.ok(next.includes('[0.1.1]: https://github.com/backblaze-labs/b2-sdk-rust/compare/v0.1.0...v0.1.1'));
+    assert.ok(first.includes('[0.1.0]: https://github.com/Backblaze/b2-sdk-rust/releases/tag/v0.1.0'));
+    assert.ok(next.includes('[0.1.1]: https://github.com/Backblaze/b2-sdk-rust/compare/v0.1.0...v0.1.1'));
     const changelog = readFileSync(join(work, 'CHANGELOG.md'), 'utf8');
     assert.ok(changelog.includes(first.trim()));
     assert.ok(changelog.includes(next.trim()));

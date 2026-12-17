@@ -243,7 +243,7 @@ The specs chose these on purpose; do not "fix" them toward blazer.
   the original part size. Explicit retention and legal-hold options must match the unfinished upload;
   omitted options preserve its settings. Resume verifies metadata from the unfinished-file listing because
   live B2 returned `404 not_found` for `b2_get_file_info` on an unfinished ID (2026-12-04, SDK rev `0bafefe`,
-  demo live run; [#89](https://github.com/backblaze-labs/b2-sdk-rust/issues/89)).
+  demo live run; [#89](https://github.com/Backblaze/b2-sdk-rust/issues/89)).
   The in-crate simulator models this response. spec: `large-resume`;
   tests: `resume_off_starts_new_large_file`, `resume_paginates_list_parts`,
   `resume_uploads_only_missing_and_finishes_ordered`, `resume_rejects_lock_mismatch`.

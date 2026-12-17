@@ -19,7 +19,7 @@ security fixes; earlier releases are not patched in place, so upgrade to the new
 
 Instead, report it privately via GitHub Security Advisories:
 
-1. Go to the [Security tab](https://github.com/backblaze-labs/b2-sdk-rust/security/advisories/new) of this repository
+1. Go to the [Security tab](https://github.com/Backblaze/b2-sdk-rust/security/advisories/new) of this repository
 2. Click **Report a vulnerability**
 3. Provide a clear description, the affected version, reproduction steps, and impact assessment
 

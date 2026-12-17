@@ -36,7 +36,7 @@ zizmor:
 	zizmor --persona pedantic .github/workflows/
 
 review-metrics:
-	GITHUB_REPOSITORY=backblaze-labs/b2-sdk-rust python3 scripts/review_metrics.py $(DAYS)
+	GITHUB_REPOSITORY=Backblaze/b2-sdk-rust python3 scripts/review_metrics.py $(DAYS)
 
 # A PR that changes library code (src/ outside tests, or Cargo.toml) must add a changelog fragment.
 changelog-check:
