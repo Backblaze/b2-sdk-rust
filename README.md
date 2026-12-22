@@ -15,6 +15,7 @@ Minimum supported Rust version: **1.88.0**.
 [dependencies]
 backblaze = { version = "0.1", features = ["unstable-data-plane"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+bytes = "1" # the quick start uses `bytes::Bytes`
 ```
 
 File operations, application-key management, native download URLs, transfer progress, sync,
