@@ -1,16 +1,16 @@
-"""The preview data-plane APIs must never become a default Cargo feature."""
+"""The data-plane APIs are available with Cargo's default features."""
 import pathlib
 import tomllib
 import unittest
 
 
 class DataPlaneFeatureTest(unittest.TestCase):
-    def test_data_plane_requires_opt_in(self):
+    def test_data_plane_is_enabled_by_default(self):
         root = pathlib.Path(__file__).resolve().parents[2]
         with (root / "Cargo.toml").open("rb") as file:
             features = tomllib.load(file)["features"]
         self.assertIn("unstable-data-plane", features)
-        self.assertNotIn("unstable-data-plane", features["default"])
+        self.assertIn("unstable-data-plane", features["default"])
 
     def test_dot_segment_limit_is_publicly_explained(self):
         root = pathlib.Path(__file__).resolve().parents[2]

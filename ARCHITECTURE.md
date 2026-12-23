@@ -20,15 +20,13 @@ The [feature specs](docs/product-specs/) describe each capability and link to th
 
 ## Feature availability
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
-
-This applies to the file APIs (including Object Lock on file versions), keys, native download
-URLs, file encryption, transfer progress, directory sync, notifications, and the typed bucket
-CORS, lifecycle, retention, and replication APIs. Client construction, authorization, session
-persistence, and basic bucket CRUD are available without the preview feature.
-The file and upload wire modules and the upload and multipart finish retry helpers are also Preview.
-Generic retries and HTTP transport remain available by default. The `simulator` feature exposes
-the offline test transport separately and keeps its file wire representation internal.
+File APIs (including Object Lock on file versions), keys, native download URLs, encryption,
+transfer progress, directory sync, notifications, and typed bucket CORS, lifecycle, retention,
+and replication APIs use `unstable-data-plane`, which is enabled by default. Applications using
+`default-features = false` can enable it explicitly. Client construction, authorization, session
+persistence, basic bucket CRUD, generic retries, and HTTP transport remain available without it.
+The `simulator` feature exposes the offline test transport separately and keeps its file wire
+representation internal.
 
 ## Design decisions (locked)
 
@@ -56,15 +54,15 @@ seam, to B2. Login runs on the side and supplies the token and endpoints every r
 | `src/retry/` | The operation-level retry executor (`mod.rs` with the `run` / `run_upload` / `run_finish` loops, `policy.rs` for defaults and backoff arithmetic, `clock.rs` for the injectable `Sleeper`): idempotency-aware retries, backoff + jitter, `Retry-After`, and upload-URL renewal (never account re-login on upload failure). |
 | `src/error.rs` | The public `Error`, its `ErrorKind`, and the classification accessors (`status`, `b2_code`, `request_id`, `retry_after`, `is_retryable`). |
 | `src/types/` | ID newtypes (`BucketId`, `FileId`, …), wire request/response types (`#[non_exhaustive]`, extensible enums), and percent-encoding for `X-Bz-File-Name` / `X-Bz-Info-*`. |
-| `src/buckets/` | Bucket CRUD and settings. Typed CORS, lifecycle, Object Lock default retention, notifications, and replication are preview APIs. |
-| `src/keys.rs` | Preview application-key management: create (single/multi-bucket), list, delete. |
-| `src/progress.rs` | Internal progress meters and callback isolation for preview transfers. |
-| `src/files/` | Preview file operations, including upload, download, copy, multipart, hide, metadata, delete, retention, and legal hold. |
-| `src/urls.rs` | Preview native download URLs and prefix-scoped download authorizations. |
+| `src/buckets/` | Bucket CRUD and settings. Typed CORS, lifecycle, Object Lock default retention, notifications, and replication are feature-gated APIs. |
+| `src/keys.rs` | Application-key management: create (single/multi-bucket), list, delete. |
+| `src/progress.rs` | Internal progress meters and callback isolation for transfers. |
+| `src/files/` | File operations, including upload, download, copy, multipart, hide, metadata, delete, retention, and legal hold. |
+| `src/urls.rs` | Native download URLs and prefix-scoped download authorizations. |
 | `src/listing.rs` | Lazy `Stream` paginators for file names, versions, parts, unfinished large files and keys. |
-| `src/encryption.rs` | Preview per-file SSE-B2 and SSE-C helpers (key wrapping, MD5, headers). |
-| `src/notifications.rs` | Preview inbound webhook signature verification. Notification rule configuration lives in `src/buckets/notifications.rs`. |
-| `src/sync/` | Preview one-way local-directory synchronization, source identity checks, and cancellation. |
+| `src/encryption.rs` | Per-file SSE-B2 and SSE-C helpers (key wrapping, MD5, headers). |
+| `src/notifications.rs` | Inbound webhook signature verification. Notification rule configuration lives in `src/buckets/notifications.rs`. |
+| `src/sync/` | One-way local-directory synchronization, source identity checks, and cancellation. |
 | `tests/fixtures/v4/` | Verbatim B2 v4 JSON fixtures; the guardrail that stops v2/v3 shapes being invented. |
 
 ## Dependency rules

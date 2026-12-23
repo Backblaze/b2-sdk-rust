@@ -61,9 +61,9 @@ semver policy (constructed vs. decoded defaults, rejected inputs).
 `tests/feature_gate.rs` is `#![cfg(not(feature = "unstable-data-plane"))]` for its *entire file*,
 including `production_build_cannot_enable_any_host_override` — a **security-relevant regression test**
 confirming the dangerous host-override cannot be enabled in a release build. Once `unstable-data-plane`
-is in `default`, this file compiles to nothing under every CI test command that currently runs
-(`ci.yml:41-42` default + `--all-features`; `Makefile:25-26`; `ci.yml:68` only runs clippy, no tests,
-with `--no-default-features`). The `#[cfg(not(feature = "unstable-data-plane"))]` match arms in
+is in `default`, this file compiles to nothing under the prior default and all-feature test commands
+in `.github/workflows/ci.yml` and `Makefile`; the prior no-default CI job only ran clippy. The
+`#[cfg(not(feature = "unstable-data-plane"))]` match arms in
 `src/error_tests.rs:522,562,570` are lost the same way. **A CI/Makefile job that tests with
 `--no-default-features --features reqwest-backend` must exist before this change ships**, or the
 security test silently stops running with no red signal anywhere.
@@ -89,8 +89,8 @@ users who relied on the exemption notice the change.
 - `docs/usage-guide.md`: remove "preview"/"unstable" wording for file operations where it now
   contradicts being on by default; keep the feature flag documented for `default-features = false`
   users.
-- `src/lib.rs`: crate-level doc feature table's `unstable-data-plane` row ("Default: No") and the
-  "outside the stability guarantees" sentence (`:49`, `:55-56`) — both now wrong.
+- `src/lib.rs`: crate-level introduction, feature table's `unstable-data-plane` row ("Default: No"),
+  and the "outside the stability guarantees" sentence — all now wrong.
 - `ARCHITECTURE.md`: the `## Feature availability` section's "Preview — requires the off-by-default
   `unstable-data-plane` feature" line (`:23`) — the gated capability list there needs a correct
   on/off-by-default description after this change.
@@ -100,10 +100,13 @@ users who relied on the exemption notice the change.
   reqwest-backend --all-targets` job/target so `tests/feature_gate.rs` (including the
   security-relevant `production_build_cannot_enable_any_host_override`) and the
   `#[cfg(not(feature = "unstable-data-plane"))]` arms in `src/error_tests.rs` keep running.
-- `.changes/unreleased/<fragment>.yaml`: **breaking: true**, and state explicitly: (1) upload/download
+- `tests/default_features.rs` and `scripts/tests/test_data_plane_feature.py`: pin the
+  default-feature round trip and update the old opt-in-only assertion.
+- `.changes/unreleased/Changed-<generated>.yaml`: generate with Changie, use `kind: Changed`,
+  start the body with `**Breaking:**`, and state explicitly: (1) upload/download
   are now default; (2) bucket CORS/lifecycle/replication/retention validation now happens client-side
   (`InvalidConfig`, no HTTP request) instead of server-side (`ErrorKind::Api`, `status() ==
-  Some(400)>`) for default-feature callers — code matching on the old shape must be updated; (3) the
+  Some(400)`) for default-feature callers — code matching on the old shape must be updated; (3) the
   "preview, outside stability guarantees" exemption for these APIs is removed.
 
 ## Task breakdown
@@ -120,8 +123,9 @@ T2 — README quick start performs a real upload AND download
      depends: [depends on: T1]
      verify:  `cargo test --doc --all-features` passes; separately, a default-features-only scratch
               crate (path dependency, not `cargo add`) uploads known bytes to the simulator, downloads
-              them back through the same README-documented path, and asserts byte equality — this is
-              the actual acceptance criterion, not just "compiles".
+              them back through the same README-documented path, and asserts byte equality. A committed
+              default-feature integration test uses a local fake HTTP transport and runs in CI; CI
+              checks that its test name is listed so removing the default feature cannot silently skip it.
 
 T3 — Remove now-misleading "preview"/"unstable" wording, crate-wide
      files:   docs/usage-guide.md, src/lib.rs, ARCHITECTURE.md, README.md "Preview APIs" section,
@@ -135,7 +139,8 @@ T3 — Remove now-misleading "preview"/"unstable" wording, crate-wide
 T4 — Changelog fragment documenting the behavior change
      files:   .changes/unreleased/
      depends: [independent]
-     verify:  `make changelog-check` passes; fragment is `breaking: true` and names all three points
+     verify:  `make changelog-check` passes; generated `Changed` fragment begins `**Breaking:**`
+              and names all three points
               from the Decisions section above (defaults change, validation-error-shape change,
               stability-exemption removal) — not a generic one-line summary.
 
@@ -145,7 +150,7 @@ T5 — Keep the no-default-features test coverage alive
      verify:  `cargo test --no-default-features --features reqwest-backend --all-targets` runs
               `tests/feature_gate.rs` (confirm `production_build_cannot_enable_any_host_override`
               appears in the test list, not just that the command exits 0) and passes; the new job
-              appears in `ci.yml` so it runs on every PR, not just locally.
+              appears in `.github/workflows/ci.yml` so it runs on every PR, not just locally.
 
 Wave 1 -> T1, T4, T5 (independent)
 Wave 2 -> T2, T3 (after T1)
@@ -165,4 +170,5 @@ Wave 2 -> T2, T3 (after T1)
 scratch crate with default features only compiles and successfully uploads then downloads known bytes
 against the simulator, asserting byte equality; `cargo test --no-default-features --features
 reqwest-backend --all-targets` green, confirming `tests/feature_gate.rs` still runs; `make
-changelog-check` passes with a `breaking: true` fragment naming all three behavior changes.
+changelog-check` passes with a generated `Changed` fragment whose body begins `**Breaking:**` and
+names all three behavior changes. The committed default-feature HTTP round trip runs in CI.

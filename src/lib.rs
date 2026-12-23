@@ -1,8 +1,8 @@
 //! A Rust client for the Backblaze B2 Native API.
 //!
-//! Use [`Client`] to authorize an application key and work with buckets. File operations,
-//! application-key management, sync, encryption, notifications, and download URLs are available
-//! through the optional `unstable-data-plane` feature. The client uses Tokio for asynchronous I/O.
+//! Use [`Client`] to authorize an application key, work with buckets, and upload or download files.
+//! The default features also provide application-key management, sync, encryption, notifications,
+//! and download URLs. The client uses Tokio for asynchronous I/O.
 //!
 //! # Quick start
 //!
@@ -46,14 +46,13 @@
 //! | Feature | Default | Purpose |
 //! | --- | --- | --- |
 //! | `reqwest-backend` | Yes | HTTP transport; disable to provide a custom [`transport::HttpTransport`]. |
-//! | `unstable-data-plane` | No | Preview file operations and associated APIs. |
+//! | `unstable-data-plane` | Yes | File operations and associated APIs; enable explicitly when disabling defaults. |
 //! | `simulator` | No | In-process transport for offline testing. |
 //!
 //! # Rust version and stability
 //!
 //! The minimum supported Rust version is **1.88**. This crate is pre-1.0; review release notes
-//! and test your application before upgrading. APIs behind `unstable-data-plane` are preview and
-//! outside the stability guarantees of the rest of the crate.
+//! and test your application before upgrading.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -78,7 +77,7 @@ pub mod files;
 pub mod keys;
 #[cfg(feature = "unstable-data-plane")]
 mod listing;
-/// Inbound event notification verification and parsing (preview).
+/// Inbound event notification verification and parsing.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod notifications;

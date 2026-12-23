@@ -53,8 +53,8 @@ rustix = { version = "1.1.6", features = ["fs"] }
 rustix-linux-procfs = "0.1.1"
 
 [features]
-default = ["reqwest-backend"]
-# Preview APIs for keys, file operations, and download authorization.
+default = ["reqwest-backend", "unstable-data-plane"]
+# File operations and associated APIs; included in the default feature set.
 unstable-data-plane = ["dep:hmac", "dep:cap-std", "dep:cap-fs-ext"]
 # In-crate offline test backend (`transport::Simulator`). Always compiled for the crate's own tests.
 simulator = []

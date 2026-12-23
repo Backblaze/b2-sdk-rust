@@ -3,32 +3,32 @@
 //! [`BucketsClient`] shares authorization and retry handling with its [`Client`]. For updates,
 //! `None` preserves a setting and `Some(empty)` clears it.
 
-/// Default Object Lock retention settings (preview).
+/// Default Object Lock retention settings.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod default_lock;
 
-/// Typed CORS rules (preview).
+/// Typed CORS rules.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod cors;
 
-/// Bucket notification rules (preview).
+/// Bucket notification rules.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod notifications;
 
-/// Typed replication configuration (preview).
+/// Typed replication configuration.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod replication;
 
-/// Merge-safe replication setup helpers (preview).
+/// Merge-safe replication setup helpers.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod replication_helper;
 
-/// Typed lifecycle rules (preview).
+/// Typed lifecycle rules.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod lifecycle;

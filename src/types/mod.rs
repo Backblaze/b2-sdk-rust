@@ -10,12 +10,12 @@ mod ids;
 pub mod auth;
 pub mod bucket;
 pub mod error_body;
-// Keep the simulator's wire representation internal when Preview is disabled.
+// Keep the simulator's wire representation internal when the data-plane feature is disabled.
 #[cfg(any(test, feature = "simulator", feature = "unstable-data-plane"))]
 #[path = "file.rs"]
 pub(crate) mod file_wire;
 
-/// File responses for the Preview data-plane APIs.
+/// File responses for the data-plane APIs.
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]
 pub mod file {
