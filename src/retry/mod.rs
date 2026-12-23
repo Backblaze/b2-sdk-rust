@@ -74,6 +74,17 @@ where
                     return Err(err);
                 }
                 let sleep = next_sleep(policy, &mut jitter, n, &err);
+                #[cfg(feature = "logging")]
+                crate::log::CallLog {
+                    status: err.status(),
+                    b2_code: err.b2_code(),
+                    request_id: err.request_id(),
+                    attempt: Some(n),
+                    max_attempts: Some(tries),
+                    backoff_ms: Some(sleep.as_millis()),
+                    ..Default::default()
+                }
+                .warn();
                 sleeper.sleep(sleep).await;
                 n += 1;
             }
@@ -139,6 +150,17 @@ where
                 }
                 if err.status() == Some(429) {
                     let sleep = next_sleep(policy, &mut jitter, n, &err);
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        status: err.status(),
+                        b2_code: err.b2_code(),
+                        request_id: err.request_id(),
+                        attempt: Some(n),
+                        max_attempts: Some(policy.transfer_tries),
+                        backoff_ms: Some(sleep.as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
                     sleeper.sleep(sleep).await;
                     n += 1;
                     continue;
@@ -150,6 +172,17 @@ where
                         return Err(err);
                     }
                     let sleep = next_sleep(policy, &mut jitter, n, &err);
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        status: err.status(),
+                        b2_code: err.b2_code(),
+                        request_id: err.request_id(),
+                        attempt: Some(n),
+                        max_attempts: Some(policy.transfer_tries),
+                        backoff_ms: Some(sleep.as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
                     sleeper.sleep(sleep).await;
                     url = fetch_url().await?;
                     url_fetches += 1;

@@ -46,8 +46,30 @@
 //! | Feature | Default | Purpose |
 //! | --- | --- | --- |
 //! | `reqwest-backend` | Yes | HTTP transport; disable to provide a custom [`transport::HttpTransport`]. |
+//! | `logging` | Yes | Structured request and retry events through `tracing`. |
 //! | `unstable-data-plane` | No | Preview file operations and associated APIs. |
 //! | `simulator` | No | In-process transport for offline testing. |
+//!
+//! # Logging
+//!
+//! The default `logging` feature emits structured events under `backblaze::http`. Add
+//! `tracing-subscriber = { version = "0.3", features = ["env-filter"] }` to your application,
+//! set `RUST_LOG=backblaze=debug`, and install a subscriber before calling the SDK. If you use
+//! `default-features = false`, enable `logging` explicitly to receive these events.
+//!
+//! ```no_run
+//! use tracing_subscriber::EnvFilter;
+//!
+//! fn main() {
+//!     tracing_subscriber::fmt()
+//!         .with_env_filter(EnvFilter::from_default_env())
+//!         .init();
+//!     // Create and use a backblaze::Client after installing the subscriber.
+//! }
+//! ```
+//!
+//! Events contain operational identifiers, status and retry metadata, and byte counts.
+//! They never include request or response bodies, credentials, authorization headers, or SSE-C keys.
 //!
 //! # Rust version and stability
 //!
@@ -78,6 +100,8 @@ pub mod files;
 pub mod keys;
 #[cfg(feature = "unstable-data-plane")]
 mod listing;
+#[cfg(feature = "logging")]
+mod log;
 /// Inbound event notification verification and parsing (preview).
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
 #[cfg(feature = "unstable-data-plane")]

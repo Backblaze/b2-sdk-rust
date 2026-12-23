@@ -80,14 +80,13 @@ customer keys and their MD5 digests, the `Authorization` header value, full requ
   finding landing first; it simply doesn't use `credential_field` for its own redaction boundary.
 
 ## Files that change
-- `Cargo.toml`: add `tracing` dependency; new `logging` feature (default-on) gating the instrumentation.
+- `Cargo.toml`: add `tracing` dependency; new `logging` feature (default-on) gating the instrumentation; add `tracing-subscriber` with `env-filter` as a dev-dependency so the doctest and capture test compile.
 - `src/log.rs` (new): the allowlisted field set as a typed struct (not a stringly-typed map), a
   `CallLog`-style helper (name taken from Anthropic's own pattern, reimplemented here, not copied) that
   emits `tracing::debug!`/`tracing::warn!` events carrying only the allowlisted fields.
-- `src/dispatch.rs` (or wherever the single request loop lives — confirm exact module before
-  implementation): instrument request start, retry, and completion/failure with the new log helper.
-- `src/retry/policy.rs`: expose `attempt`/`max_attempts`/`backoff_ms` to the log call sites (likely
-  already computed; wire them through, don't duplicate the computation).
+- `src/client.rs`, `src/retry/mod.rs`, and `src/files/download.rs`: instrument request start,
+  retry, and completion/failure with the new log helper. The retry loops are separate, not a
+  single dispatch module.
 - `docs/usage-guide.md`: replace the "no verbose logging control" statement with real instructions
   (`RUST_LOG=backblaze=debug`).
 - `src/lib.rs` crate-level docs: add the logging section matching Anthropic's docs.rs pattern (this
@@ -107,7 +106,7 @@ customer keys and their MD5 digests, the `Authorization` header value, full requ
   `base64(md5(ssec_key))`, `base64(f"{key_id}:{application_key}")`, and the raw auth token the simulator
   issues (the original draft never seeded or checked the auth token at all, despite listing it as never
   logged). State explicitly in the test what it does *not* cover (e.g. it cannot prove no *other*,
-  unanticipated secret form leaks — only that these five specific wire forms don't).
+  unanticipated secret form leaks — only that these four specific wire forms don't).
 - A documentation example (not just prose) showing how to actually see log output: enable the
   `logging` feature (if building with `default-features = false`) and install a
   `tracing-subscriber::fmt().with_env_filter(EnvFilter::from_default_env())`-style subscriber before
@@ -124,7 +123,9 @@ T1 — Add `tracing` dependency and `logging` feature
      files:   Cargo.toml
      depends: [independent]
      verify:  `cargo check --no-default-features --features reqwest-backend,unstable-data-plane` still
-              builds without `tracing` in the dep tree (feature correctly optional).
+              builds without enabling this crate's direct `tracing` dependency. `hyper-util`
+              already pulls `tracing` transitively with `reqwest-backend`, so the crate cannot
+              remove it from the whole dependency tree with that feature enabled.
 
 T2 — Allowlisted log field struct + emission helper
      files:   src/log.rs (new)
@@ -133,10 +134,16 @@ T2 — Allowlisted log field struct + emission helper
               and off.
 
 T3 — Instrument the request/retry loop
-     files:   src/dispatch.rs (or the actual single request-loop module), src/retry/policy.rs
+     files:   src/client.rs, src/retry/mod.rs, src/files/download.rs
      depends: [depends on: T2]
      verify:  manual run with `RUST_LOG=backblaze=debug` against the simulator shows request, retry and
-              completion events with the allowlisted fields populated.
+              completion events with the allowlisted fields populated. `retry::run` logs its
+              1-based operation attempt and class budget; `run_upload` logs its 1-based transfer
+              attempt and transfer budget for both 429 reuse and URL renewal; download resume logs
+              the cumulative failed transfer attempt and transfer budget before the next Range
+              request (the nested request retry executor starts at 1 with its remaining budget);
+              the 401 refresh gate logs 1 of 1 per operation (authorize's own retries use api_tries).
+              `backoff_ms` is always the computed sleep, including Retry-After when honored.
 
 T4 — Redaction regression test, wire-form accurate
      files:   tests/ (new)
@@ -144,7 +151,7 @@ T4 — Redaction regression test, wire-form accurate
      verify:  test seeds a fixture SSE-C key, application key ID + key, and the simulator's issued auth
               token; independently computes `base64(key)`, `base64(md5(key))`, and
               `base64(f"{key_id}:{key}")` per `src/encryption.rs` and `src/client.rs`'s own encoding;
-              asserts none of these four values (plus the raw token) appear in captured log output.
+              asserts none of these four values appear in captured log output.
               Test fails (red) if a secret value's *encoded* form is temporarily spliced into the log
               helper during development, confirming the test actually catches a realistic leak — not
               just a raw-bytes leak that can't occur. This red/green check happens once during
