@@ -6,9 +6,11 @@
 //! corruption as `SessionStoreError::Invalid`. Clearing is best-effort without cross-process
 //! locking; an unidentifiable corrupt cache remains until a later save.
 
+use crate::Secret;
 use crate::types::auth::Allowed;
 use crate::types::{AccountId, B2TimestampMillis};
-use serde::{Deserialize, Serialize};
+use serde::de::{MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::fmt;
 use std::io::{Read, Write};
@@ -33,9 +35,16 @@ pub struct StoredSession {
     pub application_key_hash: Option<String>,
     /// The authorized account ID.
     pub account_id: AccountId,
-    /// The authorization token (secret; redacted in `Debug`, never the application key).
-    #[serde(skip_serializing)]
-    pub authorization_token: String,
+    /// The account authorization token.
+    ///
+    /// Read it with [`Secret::expose`] and construct it with [`Secret::new`].
+    /// Use `expose()` when you need the token itself. `to_string()` and display
+    /// formatting return `[REDACTED]`.
+    #[serde(
+        skip_serializing,
+        deserialize_with = "crate::secret::deserialize_token"
+    )]
+    pub authorization_token: Secret<String>,
     /// Base URL for API calls.
     pub api_url: String,
     /// Base URL for downloads.
@@ -60,20 +69,55 @@ impl StoredSession {
     /// that serialize sessions must use this method instead of ordinary `serde_json` serialization,
     /// protect the result at rest, and avoid logging it. Deserialize it as `StoredSession`.
     pub fn to_persisted_json(&self) -> Result<Zeroizing<String>, SessionStoreError> {
-        let mut value = serde_json::to_value(self)
-            .map_err(|_| SessionStoreError::Invalid("cannot encode document".into()))?;
-        let document = value
-            .as_object_mut()
-            .ok_or_else(|| SessionStoreError::Invalid("invalid document".into()))?;
-        document.insert(
-            "authorizationToken".into(),
-            self.authorization_token.clone().into(),
-        );
-        document.insert("version".into(), 1.into());
-        serde_json::to_string(&value)
+        let (mut bytes, _) = self.write_persisted_json()?;
+        String::from_utf8(std::mem::take(&mut *bytes))
             .map(Zeroizing::new)
-            .map_err(|_| SessionStoreError::Invalid("cannot encode document".into()))
+            .map_err(|error| {
+                let _bytes = Zeroizing::new(error.into_bytes());
+                SessionStoreError::Invalid("cannot encode document".into())
+            })
     }
+
+    fn write_persisted_json(&self) -> Result<(Zeroizing<Vec<u8>>, usize), SessionStoreError> {
+        let encode_error = || SessionStoreError::Invalid("cannot encode document".into());
+        let session_size = serde_json::to_vec(self).map_err(|_| encode_error())?.len();
+        let authorization_token = self.authorization_token.expose();
+        // A JSON escape takes at most six bytes. Reserve the whole document before writing
+        // so the allocation containing the token never needs to grow.
+        let extra_fields = br#","version":1,"authorizationToken":"""#.len();
+        let capacity = authorization_token
+            .len()
+            .checked_mul(6)
+            .and_then(|token_size| token_size.checked_add(session_size))
+            .and_then(|size| size.checked_add(extra_fields))
+            .ok_or_else(encode_error)?;
+        let mut bytes = Zeroizing::new(Vec::new());
+        bytes
+            .try_reserve_exact(capacity)
+            .map_err(|_| encode_error())?;
+        let initial_capacity = bytes.capacity();
+        serde_json::to_writer(
+            &mut *bytes,
+            &PersistedSession {
+                version: SESSION_VERSION,
+                authorization_token,
+                session: self,
+            },
+        )
+        .map_err(|_| encode_error())?;
+        Ok((bytes, initial_capacity))
+    }
+}
+
+const SESSION_VERSION: u64 = 1;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PersistedSession<'a> {
+    version: u64,
+    authorization_token: &'a str,
+    #[serde(flatten)]
+    session: &'a StoredSession,
 }
 
 impl fmt::Debug for StoredSession {
@@ -138,6 +182,7 @@ pub trait SessionStore: Send + Sync + fmt::Debug {
     /// Load a matching cached session, or return `None` for a missing or different key.
     fn load(&self, application_key_id: &str) -> Result<Option<StoredSession>, SessionStoreError>;
     /// Save a session; construction failures are returned, refresh failures are queued as warnings.
+    /// Custom stores that persist JSON must use [`StoredSession::to_persisted_json`].
     fn save(&self, session: &StoredSession) -> Result<(), SessionStoreError>;
     /// Clear a stale session for this key. A missing entry is not an error; refresh failures are queued as warnings.
     fn clear(&self, application_key_id: &str) -> Result<(), SessionStoreError>;
@@ -259,16 +304,8 @@ impl FileStore {
             return Err(SessionStoreError::Invalid("oversized document".into()));
         }
         let bytes = read_document_bytes(file)?;
-        let mut value: serde_json::Value = serde_json::from_slice(&bytes)
-            .map_err(|_| SessionStoreError::Invalid("invalid JSON".into()))?;
-        if value.get("version").and_then(serde_json::Value::as_u64) != Some(1) {
-            return Err(SessionStoreError::Invalid("unsupported version".into()));
-        }
-        value
-            .as_object_mut()
-            .ok_or_else(|| SessionStoreError::Invalid("invalid document".into()))?
-            .remove("version");
-        let session: StoredSession = serde_json::from_value(value)
+        check_document_version(&bytes)?;
+        let session: StoredSession = serde_json::from_slice(&bytes)
             .map_err(|_| SessionStoreError::Invalid("incomplete document".into()))?;
         Ok((session.application_key_id == id).then_some(session))
     }
@@ -320,13 +357,111 @@ impl FileStore {
         Ok(())
     }
 }
+
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum HeaderField {
+    Version,
+    #[serde(other)]
+    Other,
+}
+
+enum SessionHeader {
+    Version(u64),
+    Unsigned(u64),
+    Other,
+}
+
+impl<'de> Deserialize<'de> for SessionHeader {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Walk values without keeping them. Ignoring a value would skip JSON string
+        // validation and the nesting limit when that value is outside the header.
+        deserializer.deserialize_any(SessionHeaderVisitor)
+    }
+}
+
+struct SessionHeaderVisitor;
+
+impl<'de> Visitor<'de> for SessionHeaderVisitor {
+    type Value = SessionHeader;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a JSON value")
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Unsigned(value))
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        while seq.next_element::<SessionHeader>()?.is_some() {}
+        Ok(SessionHeader::Other)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let mut version = None;
+        while let Some((field, value)) = map.next_entry::<HeaderField, SessionHeader>()? {
+            if let HeaderField::Version = field {
+                // Continue parsing after a duplicate so malformed JSON still takes precedence.
+                version = Some(if version.is_none() {
+                    value
+                } else {
+                    SessionHeader::Other
+                });
+            }
+        }
+        Ok(match version {
+            Some(SessionHeader::Unsigned(value)) => SessionHeader::Version(value),
+            _ => SessionHeader::Other,
+        })
+    }
+}
+
+fn check_document_version(bytes: &[u8]) -> Result<(), SessionStoreError> {
+    let header: SessionHeader = serde_json::from_slice(bytes)
+        .map_err(|_| SessionStoreError::Invalid("invalid JSON".into()))?;
+    match header {
+        SessionHeader::Version(SESSION_VERSION) => Ok(()),
+        _ => Err(SessionStoreError::Invalid("unsupported version".into())),
+    }
+}
+
 // A file can grow after metadata() has checked its size.
-fn read_document_bytes(reader: impl Read) -> Result<Zeroizing<Vec<u8>>, SessionStoreError> {
-    let mut bytes = Zeroizing::new(Vec::new());
-    reader.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_BYTES {
+fn read_document_bytes(mut reader: impl Read) -> Result<Zeroizing<Vec<u8>>, SessionStoreError> {
+    let mut bytes = Zeroizing::new(vec![0; (MAX_BYTES + 1) as usize]);
+    let mut filled = 0;
+    while filled < bytes.len() {
+        match reader.read(&mut bytes[filled..]) {
+            Ok(0) => break,
+            Ok(count) => filled += count,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    if filled as u64 > MAX_BYTES {
         return Err(SessionStoreError::Invalid("oversized document".into()));
     }
+    bytes.truncate(filled);
     Ok(bytes)
 }
 

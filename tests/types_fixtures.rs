@@ -129,7 +129,10 @@ fn r4_unknown_capability_round_trips() {
             .capabilities
             .contains(&Capability::Unknown("writeQuantumBuckets".into()))
     );
-    assert_eq!(parsed.authorization_token, v["authorizationToken"]);
+    assert_eq!(
+        parsed.authorization_token.expose(),
+        v["authorizationToken"].as_str().unwrap()
+    );
     assert_eq!(
         serde_json::to_value(&parsed).unwrap(),
         serialized_fixture("authorize_account_master", v)

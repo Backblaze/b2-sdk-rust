@@ -25,7 +25,7 @@ fn session() -> StoredSession {
         application_key_id: "test-key-id".into(),
         application_key_hash: Some("test-key-hash".into()),
         account_id: AccountId::new("test-account").unwrap(),
-        authorization_token: "test-bearer-token".into(),
+        authorization_token: crate::Secret::new("test-bearer-token".into()),
         api_url: "https://api.example.test".into(),
         download_url: "https://download.example.test".into(),
         s3_api_url: "https://s3.example.test".into(),
@@ -37,6 +37,82 @@ fn session() -> StoredSession {
             name_prefix: None,
         },
         application_key_expiration_timestamp: None,
+    }
+}
+
+#[test]
+fn session_writer_keeps_one_token_key_and_does_not_grow() {
+    let mut session = session();
+    session.authorization_token = crate::Secret::new("\0".repeat(256));
+    let (bytes, initial_capacity) = session.write_persisted_json().unwrap();
+
+    assert_eq!(bytes.capacity(), initial_capacity);
+    let json = std::str::from_utf8(&bytes).unwrap();
+    assert_eq!(json.matches(r#""authorizationToken":"#).count(), 1);
+    let decoded: StoredSession = serde_json::from_str(json).unwrap();
+    assert_eq!(decoded.authorization_token, session.authorization_token);
+}
+
+#[test]
+fn session_authorization_tokens_are_secrets() {
+    use crate::{Secret, types::auth::AuthorizeAccountResponse};
+
+    let stored: Secret<String> = session().authorization_token;
+    let response: AuthorizeAccountResponse = serde_json::from_str(include_str!(
+        "../transport/fixtures/authorize_account_master.json"
+    ))
+    .unwrap();
+    let authorized: Secret<String> = response.authorization_token;
+
+    assert_eq!(stored.expose(), "test-bearer-token");
+    assert_eq!(
+        authorized.expose(),
+        "4_0000000000000000000000000_00000000_000000_acct_EXAMPLE_TOKEN"
+    );
+    assert_eq!(stored.to_string(), "[REDACTED]");
+    assert_eq!(format!("{authorized}"), "[REDACTED]");
+}
+
+#[test]
+fn session_file_load_errors_keep_their_reasons() {
+    use std::io::Write;
+
+    let dir = private_temp_dir();
+    let path = dir.path().join("session.json");
+    let store = FileStore::new(&path);
+    let deep_document = format!(
+        r#"{{"version":1,"other":{}null{}}}"#,
+        "[".repeat(128),
+        "]".repeat(128)
+    );
+    for (document, expected) in [
+        ("not JSON", "invalid JSON"),
+        (r#"{"version":2,"other":"\ud800"}"#, "invalid JSON"),
+        (r#"{"version":1,"accountId":"\ud800"}"#, "invalid JSON"),
+        (r#"{"version":1,"other":1e1000}"#, "invalid JSON"),
+        (deep_document.as_str(), "invalid JSON"),
+        (r#"{"version":"x","#, "invalid JSON"),
+        ("{}", "unsupported version"),
+        (r#"{"version":2}"#, "unsupported version"),
+        (r#"{"version":1.0}"#, "unsupported version"),
+        (r#"{"version":null}"#, "unsupported version"),
+        (r#"{"version":"x"}"#, "unsupported version"),
+        (r#"{"version":[]}"#, "unsupported version"),
+        ("  null", "unsupported version"),
+        (r#""x""#, "unsupported version"),
+        ("[]", "unsupported version"),
+        ("[1]", "unsupported version"),
+        ("[1, 2]", "unsupported version"),
+        (r#"{"version":1}"#, "incomplete document"),
+    ] {
+        let mut file = super::create_private_temp_file(dir.path()).unwrap();
+        file.write_all(document.as_bytes()).unwrap();
+        super::persist_file(file, &path).unwrap();
+
+        match store.load("test-key-id").unwrap_err() {
+            super::SessionStoreError::Invalid(reason) => assert_eq!(reason, expected, "{document}"),
+            other => panic!("expected an invalid document for {document}, got {other:?}"),
+        }
     }
 }
 
@@ -276,14 +352,14 @@ fn file_store_save_load_round_trip() {
 
     store.save(&session()).unwrap();
     let mut replacement = session();
-    replacement.authorization_token = "updated-bearer-token".into();
+    replacement.authorization_token = crate::Secret::new("updated-bearer-token".into());
     store.save(&replacement).unwrap();
 
     let loaded = store
         .load("test-key-id")
         .unwrap()
         .expect("session round-trips");
-    assert_eq!(loaded.authorization_token, "updated-bearer-token");
+    assert_eq!(loaded.authorization_token.expose(), "updated-bearer-token");
     assert_eq!(loaded.api_url, "https://api.example.test");
     #[cfg(unix)]
     {
@@ -448,7 +524,7 @@ fn save_does_not_follow_the_legacy_temp_path_symlink() {
         .load("test-key-id")
         .unwrap()
         .expect("session was saved");
-    assert_eq!(loaded.authorization_token, "test-bearer-token");
+    assert_eq!(loaded.authorization_token.expose(), "test-bearer-token");
 }
 
 #[cfg(unix)]

@@ -1,6 +1,7 @@
 //! `b2_authorize_account` response (v4 nesting).
 
 use super::{AccountId, B2TimestampMillis, BucketId, Capability};
+use crate::Secret;
 use serde::{Deserialize, Serialize};
 
 /// The `b2_authorize_account` response.
@@ -14,8 +15,15 @@ pub struct AuthorizeAccountResponse {
     /// The account ID.
     pub account_id: AccountId,
     /// The account authorization token.
-    #[serde(skip_serializing)]
-    pub authorization_token: String,
+    ///
+    /// Read it with [`Secret::expose`] and construct it with [`Secret::new`].
+    /// Use `expose()` when you need the token itself. `to_string()` and display
+    /// formatting return `[REDACTED]`.
+    #[serde(
+        skip_serializing,
+        deserialize_with = "crate::secret::deserialize_token"
+    )]
+    pub authorization_token: Secret<String>,
     /// Key expiry; `None` for a key that does not expire.
     pub application_key_expiration_timestamp: Option<B2TimestampMillis>,
     /// Per-API details.

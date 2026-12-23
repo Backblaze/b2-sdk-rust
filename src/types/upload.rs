@@ -2,7 +2,7 @@
 
 use super::BucketId;
 use crate::Secret;
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 
 /// The `b2_get_upload_url` response. The upload token is redacted and this response cannot be
 /// serialized, so formatting or serializing it cannot accidentally expose the credential.
@@ -17,14 +17,8 @@ pub struct UploadUrlResponse {
     /// The URL to POST file data to.
     pub upload_url: String,
     /// The upload authorization token; explicitly expose it only to send an upload request.
-    #[serde(deserialize_with = "deserialize_token")]
+    #[serde(deserialize_with = "crate::secret::deserialize_token")]
     pub authorization_token: Secret<String>,
-}
-
-fn deserialize_token<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Secret<String>, D::Error> {
-    String::deserialize(deserializer).map(Secret::new)
 }
 
 impl std::fmt::Debug for UploadUrlResponse {
