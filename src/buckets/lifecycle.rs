@@ -19,6 +19,12 @@ use crate::error::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+const DAY_FIELDS: [&str; 3] = [
+    "daysFromUploadingToHiding",
+    "daysFromHidingToDeleting",
+    "daysFromStartingToCancelingUnfinishedLargeFiles",
+];
+
 /// A lifecycle rule. An empty prefix applies to all files in the bucket and can delete data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +39,8 @@ pub struct LifecycleRule {
     days_from_starting_to_canceling_unfinished_large_files: Option<u32>,
     #[serde(flatten)]
     unknown_fields: serde_json::Map<String, Value>,
+    #[serde(skip)]
+    null_days: [bool; 3],
 }
 impl LifecycleRule {
     /// Construct a rule for `prefix`; an empty prefix matches every file in the bucket.
@@ -45,6 +53,7 @@ impl LifecycleRule {
             days_from_hiding_to_deleting: None,
             days_from_starting_to_canceling_unfinished_large_files: None,
             unknown_fields: serde_json::Map::new(),
+            null_days: [false; 3],
         }
     }
     /// Set days from upload to hiding; use `None` to omit the setting.
@@ -59,6 +68,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_uploading_to_hiding(mut self, days: Option<u32>) -> Self {
         self.days_from_uploading_to_hiding = days;
+        self.null_days[0] = false;
         self
     }
     /// Set days from hiding to deletion; use `None` to omit the setting.
@@ -73,6 +83,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_hiding_to_deleting(mut self, days: Option<u32>) -> Self {
         self.days_from_hiding_to_deleting = days;
+        self.null_days[1] = false;
         self
     }
     /// Set days from starting to canceling an unfinished large file.
@@ -87,6 +98,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_starting_to_canceling(mut self, days: Option<u32>) -> Self {
         self.days_from_starting_to_canceling_unfinished_large_files = days;
+        self.null_days[2] = false;
         self
     }
     /// Change the prefix. An empty prefix matches every file in the bucket.
@@ -168,8 +180,17 @@ impl LifecycleRules {
         self.rules
             .into_iter()
             .map(|rule| {
-                serde_json::to_value(rule)
-                    .map_err(|_| Error::serialization("encoding lifecycle rule"))
+                let null_days = rule.null_days;
+                let mut value = serde_json::to_value(rule)
+                    .map_err(|_| Error::serialization("encoding lifecycle rule"))?;
+                if let Value::Object(ref mut fields) = value {
+                    for (name, is_null) in DAY_FIELDS.into_iter().zip(null_days) {
+                        if is_null {
+                            fields.insert(name.to_owned(), Value::Null);
+                        }
+                    }
+                }
+                Ok(value)
             })
             .collect()
     }
@@ -196,8 +217,12 @@ impl Bucket {
             .iter()
             .cloned()
             .map(|value| {
-                serde_json::from_value(value)
-                    .map_err(|_| Error::serialization("invalid lifecycle rule in bucket response"))
+                let null_days = DAY_FIELDS.map(|name| value.get(name) == Some(&Value::Null));
+                let mut rule: LifecycleRule = serde_json::from_value(value).map_err(|_| {
+                    Error::serialization("invalid lifecycle rule in bucket response")
+                })?;
+                rule.null_days = null_days;
+                Ok::<_, Error>(rule)
             })
             .collect::<Result<_, _>>()?;
         Ok(LifecycleRules { rules })

@@ -23,7 +23,7 @@ crate, standard library, installed dependency, one line, minimum new code.
 |---|---|---|
 | Storage | A private `#[serde(flatten)]` map of unmodelled fields on `LifecycleRule`. `LifecycleRules` holds only `rules` | Keeping raw copies beside the list and matching them to edited rules, which breaks when rules are reordered, removed or inserted |
 | Existing contract | Change R9 in `docs/product-specs/features/bucket-lifecycle/spec.md`: unknown fields survive edits. The current R9 drops them, following blazer | Keeping blazer's behavior, which loses data on a replace-all update |
-| Null day counts | An explicit `null` in a response is omitted when the rule is sent back. R1 already requires unset counts to be omitted and R6 already treats null and absent as equal | Tracking null separately from absent for each known field |
+| Null day counts | Preserve explicit `null` on resend until that field is edited; absent counts remain absent | Normalizing null to absent, which changes an unedited rule |
 | Equality | Derived `PartialEq` and `Debug` include the unknown fields | Hand-written implementations that hide a real difference |
 
 ## Out of scope
@@ -60,7 +60,7 @@ files: `src/buckets/lifecycle.rs`; depends: T1
 - Add the flattened map, initialise it empty in `new`, and delete `original_known`, `original_raw`
   and the comparison in `encode`.
 - Update the `LifecycleRules` and `rules_mut` docs, which describe the old loss.
-- verify: T1 tests pass, and a test proves explicit null day counts are omitted on resend while the
+- verify: T1 tests pass, and a test proves explicit null day counts are preserved on resend while the
   typed value stays `None`.
 
 ### T3: constructor docs and changelog
@@ -81,8 +81,7 @@ Wave 1: T1. Wave 2: T2. Wave 3: T3.
   That is intended.
 - Replacing a rule with `LifecycleRule::new(..)` starts clean. Only cloning or editing a parsed rule
   carries its unknown fields. State this in the `rules_mut` docs.
-- Known fields must never land in the map. The null test covers this, because a null known field in
-  the map would be sent back.
+- Known fields must never land in the unknown-field map; null state is tracked separately and cleared by the corresponding setter.
 
 ## Bottom line
 

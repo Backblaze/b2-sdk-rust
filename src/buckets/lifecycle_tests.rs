@@ -96,23 +96,52 @@ fn lifecycle_validation_rejects_bad_shapes_and_nonpositive_day_counts() {
 }
 
 #[test]
-fn lifecycle_null_known_days_are_omitted_on_resend() {
-    let mut bucket: crate::types::bucket::ListBucketsResponse = serde_json::from_str(include_str!(
-        "../../tests/fixtures/v4/list_buckets_full_settings.json"
-    ))
+fn lifecycle_null_known_days_are_preserved_until_edited() {
+    let mut listing: crate::types::bucket::ListBucketsResponse = serde_json::from_str(
+        include_str!("../../tests/fixtures/v4/list_buckets_full_settings.json"),
+    )
     .unwrap();
-    let bucket = &mut bucket.buckets[0];
-    bucket.lifecycle_rules = vec![
-        json!({"fileNamePrefix":"x/", "daysFromUploadingToHiding":null, "daysFromHidingToDeleting":7, "future":true}),
-    ];
+    let bucket = &mut listing.buckets[0];
+    bucket.lifecycle_rules = vec![json!({
+        "fileNamePrefix": "x/", "daysFromUploadingToHiding": null,
+        "daysFromHidingToDeleting": null,
+        "daysFromStartingToCancelingUnfinishedLargeFiles": null, "future": true
+    })];
     let rules = bucket.typed_lifecycle_rules().unwrap();
     assert_eq!(rules.rules()[0].days_from_uploading_to_hiding(), None);
-    assert_eq!(
+    let encode = |rules: LifecycleRules| {
         BucketUpdate::default()
             .with_lifecycle_rules(rules)
             .unwrap()
             .lifecycle_rules
-            .unwrap(),
-        vec![json!({"fileNamePrefix":"x/", "daysFromHidingToDeleting":7, "future":true})]
+            .unwrap()
+    };
+    assert_eq!(encode(rules.clone()), bucket.lifecycle_rules);
+    let mut edited = rules.clone();
+    edited.rules_mut()[0] = edited.rules()[0]
+        .clone()
+        .with_days_from_uploading_to_hiding(None)
+        .with_days_from_hiding_to_deleting(Some(7));
+    assert_eq!(
+        encode(edited),
+        vec![json!({"fileNamePrefix":"x/", "daysFromHidingToDeleting":7,
+        "daysFromStartingToCancelingUnfinishedLargeFiles":null, "future":true})]
+    );
+    let mut edited = rules;
+    edited.rules_mut()[0] = edited.rules()[0]
+        .clone()
+        .with_days_from_starting_to_canceling(None);
+    assert_eq!(
+        encode(edited),
+        vec![
+            json!({"fileNamePrefix":"x/", "daysFromUploadingToHiding":null,
+        "daysFromHidingToDeleting":null, "future":true})
+        ]
+    );
+    bucket.lifecycle_rules =
+        vec![json!({"fileNamePrefix":"absent/", "daysFromHidingToDeleting":9})];
+    assert_eq!(
+        encode(bucket.typed_lifecycle_rules().unwrap()),
+        bucket.lifecycle_rules
     );
 }

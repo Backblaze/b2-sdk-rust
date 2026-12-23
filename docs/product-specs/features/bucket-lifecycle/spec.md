@@ -34,7 +34,7 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer `int
 
 ## Requirements
 
-- **R1.** `LifecycleRule` MUST serialize `fileNamePrefix` always, and `daysFromUploadingToHiding`, `daysFromHidingToDeleting` and `daysFromStartingToCancelingUnfinishedLargeFiles` only when set; an unset count is omitted from the request, not sent as `null` (blazer `internal/b2types/b2types.go:80-84`, counts are `omitempty`, prefix is not) — Verify: serde round-trip test against a verbatim v4 `lifecycleRules` fixture, asserting unset counts are absent in the serialized output and `null` counts in responses are accepted (R6).
+- **R1.** `LifecycleRule` MUST serialize `fileNamePrefix` always, and `daysFromUploadingToHiding`, `daysFromHidingToDeleting` and `daysFromStartingToCancelingUnfinishedLargeFiles` when set; newly constructed or explicitly unset counts are omitted, while nulls from a parsed bucket remain null until edited (blazer `internal/b2types/b2types.go:80-84`, counts are `omitempty`, prefix is not) — Verify: serde round-trip test against a verbatim v4 `lifecycleRules` fixture, asserting unset counts are absent in the serialized output and `null` counts in responses are accepted (R6).
 - **R2.** `BucketCreate::lifecycle_rules` MUST send `lifecycleRules` on `b2_create_bucket` — Verify: unit test asserts the request body.
 - **R3.** `BucketUpdate::lifecycle_rules` of `None` MUST omit the key (keep) (blazer `b2types.go:173-175`, `b2/b2.go:312-317`) — Verify: serialization test asserts absence.
 - **R4.** `BucketUpdate::lifecycle_rules` of `Some(vec![])` MUST send `"lifecycleRules":[]` (clear) (blazer `internal/b2types/update_bucket_request_test.go`, case "pointer to an empty slice sends []") — Verify: serialization test asserts the empty array.
@@ -42,7 +42,7 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer `int
 - **R6.** `list`/`get` MUST parse lifecycle rules, treating a JSON `null` or absent day count as `None` — Verify: parse test with mixed `null`, absent and numeric counts.
 - **R7.** Two rules with the same `fileNamePrefix` in one request SHOULD be passed through to the service, which owns overlap policy; the SDK MUST NOT silently dedupe or reorder rules — Verify: test asserts the order and count of rules in the serialized body equal the input.
 - **R8.** A service error on rules MUST surface with its B2 code and message — Verify: mock `bad_request` test via `b2_code()`.
-- **R9.** Typed lifecycle rules MUST retain unknown JSON members when edited, reordered, removed or inserted, and resend each surviving rule’s own fields. This departs from blazer’s changed-list behavior to avoid losing settings in replace-all updates — Verify: inspect update requests after editing and changing the list. Known null day counts are omitted on resend (R1, R6).
+- **R9.** Typed lifecycle rules MUST retain unknown JSON members when edited, reordered, removed or inserted, and resend each surviving rule’s own fields. This departs from blazer’s changed-list behavior to avoid losing settings in replace-all updates — Verify: inspect update requests after editing and changing the list. Known null day counts from a parsed bucket are preserved on resend until the corresponding field is edited (R1, R6).
 
 ## Design
 
