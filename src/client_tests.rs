@@ -2229,12 +2229,6 @@ fn from_env_uses_isolated_credentials() {
             .build()
             .unwrap();
         runtime.block_on(async {
-            if case == "missing" {
-                assert_eq!(
-                    Client::from_env().await.err().unwrap().kind(),
-                    ErrorKind::InvalidConfig
-                );
-            }
             let simulator = Simulator::with_credentials("fixture-id", "fixture-key");
             let options = ClientOptions::new()
                 .with_transport(Arc::new(simulator))

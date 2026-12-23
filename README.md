@@ -26,8 +26,6 @@ transport — drop it with `default-features = false` to supply a custom transpo
 ## Quick start
 
 ```rust,no_run
-# #[cfg(feature = "unstable-data-plane")]
-# mod example {
 use backblaze::{Client, UploadOptions};
 use bytes::Bytes;
 
@@ -49,7 +47,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Uploaded version {}", uploaded.into_version().file_id);
     Ok(())
 }
-# }
 ```
 
 The full, runnable version of this example — including a download and cleanup — is checked in
