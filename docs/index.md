@@ -28,7 +28,10 @@ To implement the SDK, start at the master build plan:
 | [design-docs/index.md](design-docs/index.md) | You review credential flows, encryption or host validation. Recorded decisions and threat models. |
 | [writing-style.md](writing-style.md) | You write or edit documentation or rustdoc. |
 | [review-process.md](review-process.md) | Review layers, risk tiers, metrics. [review-lessons.md](review-lessons.md) holds recurring findings. |
-| [guides/](guides/) | How to use a built capability (errors/retries, keys, large uploads, …). Written as each capability lands. |
+| [usage-guide.md#configure-reliability-and-security](usage-guide.md#configure-reliability-and-security) | Configure a custom transport and troubleshoot with verbose logging. |
+| [usage-guide.md#handle-errors](usage-guide.md#handle-errors) | Handle errors and understand retries. |
+| [usage-guide.md#persist-authorization-across-restarts](usage-guide.md#persist-authorization-across-restarts) | Persist keys and sessions. |
+| [usage-guide.md#upload-files](usage-guide.md#upload-files) | Upload, resume and manage large files. |
 | [upgrading.md](upgrading.md) | You upgrade across a release and a call starts failing. Populated at the first release. |
 
 ## Feature specs
