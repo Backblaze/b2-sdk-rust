@@ -31,7 +31,7 @@ fn lifecycle_rule_accessors_and_create_encode_the_documented_fields() {
 }
 
 #[test]
-fn lifecycle_edits_preserve_unchanged_wire_rules_and_normalize_changed_rules() {
+fn lifecycle_edits_preserve_unknown_fields() {
     let listing: crate::types::bucket::ListBucketsResponse = serde_json::from_str(include_str!(
         "../../tests/fixtures/v4/list_buckets_full_settings.json"
     ))
@@ -59,6 +59,7 @@ fn lifecycle_edits_preserve_unchanged_wire_rules_and_normalize_changed_rules() {
         changed.lifecycle_rules.unwrap(),
         [json!({
             "fileNamePrefix": "new/",
+            "futureField": true,
             "daysFromUploadingToHiding": 2,
             "daysFromStartingToCancelingUnfinishedLargeFiles": 4,
         })]
@@ -92,4 +93,26 @@ fn lifecycle_validation_rejects_bad_shapes_and_nonpositive_day_counts() {
         assert_eq!(error.kind(), crate::ErrorKind::InvalidConfig);
         assert!(error.to_string().contains(message));
     }
+}
+
+#[test]
+fn lifecycle_null_known_days_are_omitted_on_resend() {
+    let mut bucket: crate::types::bucket::ListBucketsResponse = serde_json::from_str(include_str!(
+        "../../tests/fixtures/v4/list_buckets_full_settings.json"
+    ))
+    .unwrap();
+    let bucket = &mut bucket.buckets[0];
+    bucket.lifecycle_rules = vec![
+        json!({"fileNamePrefix":"x/", "daysFromUploadingToHiding":null, "daysFromHidingToDeleting":7, "future":true}),
+    ];
+    let rules = bucket.typed_lifecycle_rules().unwrap();
+    assert_eq!(rules.rules()[0].days_from_uploading_to_hiding(), None);
+    assert_eq!(
+        BucketUpdate::default()
+            .with_lifecycle_rules(rules)
+            .unwrap()
+            .lifecycle_rules
+            .unwrap(),
+        vec![json!({"fileNamePrefix":"x/", "daysFromHidingToDeleting":7, "future":true})]
+    );
 }
