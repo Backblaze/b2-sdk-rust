@@ -53,16 +53,16 @@ pub enum ErrorKind {
     Serialization,
     /// A caller-supplied stream could not be read. Never retried.
     StreamIo,
-    /// A non-replayable upload failed and its source cannot be retried.
-    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
-    #[cfg(any(test, feature = "unstable-data-plane"))]
-    NonReplayableUpload,
     /// The requested operation is unsupported on this platform.
     Unsupported,
     /// A cooperative operation was cancelled.
     Cancelled,
     /// An operation completed with one or more individual failures.
     PartialFailure,
+    /// A non-replayable upload failed and its source cannot be retried.
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(any(test, feature = "unstable-data-plane"))]
+    NonReplayableUpload,
 }
 
 /// The heap-allocated body of an [`Error`]. Private: the public surface is the accessors.
