@@ -170,7 +170,13 @@ async fn part_attempt_body(
     }
 }
 
-const LARGE_FILE_LIMIT_BYTES: u64 = 10_000_000_000_000;
+pub(super) const MAX_LARGE_FILE_PARTS: u16 = 10_000;
+pub(super) const LARGE_FILE_LIMIT_BYTES: u64 = 10_000_000_000_000;
+pub(super) const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const START_CANCEL_GRACE: Duration = Duration::from_secs(30);
+const DEFAULT_PAGE_SIZE: u32 = 100;
+const MAX_PART_PAGE_SIZE: u32 = 1000;
+const MAX_UNFINISHED_PAGE_SIZE: u32 = 100;
 
 fn checked_part_size(size: u64) -> Result<usize, Error> {
     // A byte buffer cannot exceed isize::MAX even when its length fits in usize.
@@ -192,10 +198,10 @@ fn validate_large_layout(length: u64, part_size: u64) -> Result<u64, Error> {
         ));
     }
     let parts = length.div_ceil(part_size);
-    if parts > 10_000 {
+    if parts > u64::from(MAX_LARGE_FILE_PARTS) {
         return Err(Error::invalid_config(format!(
             "large upload requires a part size of at least {} bytes",
-            length.div_ceil(10_000)
+            length.div_ceil(u64::from(MAX_LARGE_FILE_PARTS))
         )));
     }
     if parts < 2 {
@@ -290,7 +296,7 @@ impl CancelOnDrop {
     async fn cancel(&mut self) -> bool {
         let Some(id) = &self.id else { return false };
         let failed = match tokio::time::timeout(
-            std::time::Duration::from_secs(30),
+            CLEANUP_TIMEOUT,
             cancel_large_file(&self.client, id),
         )
         .await
@@ -496,8 +502,8 @@ impl FilesClient {
         options: Option<ListPartsOptions>,
     ) -> Result<impl futures_util::Stream<Item = Result<Part, Error>> + Send + 'static, Error> {
         let options = options.unwrap_or_default();
-        let size = options.page_size.unwrap_or(100);
-        if !(1..=1000).contains(&size) {
+        let size = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_PART_PAGE_SIZE).contains(&size) {
             return Err(Error::invalid_config(
                 "part page size must be between 1 and 1000",
             ));
@@ -522,7 +528,7 @@ impl FilesClient {
                     None | Some(serde_json::Value::Null) => None,
                     Some(value) => match value.as_u64() {
                         Some(0) => None,
-                        Some(n) if n > cursor && n <= 10_000 => Some(n),
+                        Some(n) if n > cursor && n <= u64::from(MAX_LARGE_FILE_PARTS) => Some(n),
                         _ => return Err(Error::serialization("invalid part listing cursor")),
                     },
                 };
@@ -555,8 +561,8 @@ impl FilesClient {
         Error,
     > {
         let options = options.unwrap_or_default();
-        let size = options.page_size.unwrap_or(100);
-        if !(1..=100).contains(&size) {
+        let size = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_UNFINISHED_PAGE_SIZE).contains(&size) {
             return Err(Error::invalid_config(
                 "unfinished file page size must be between 1 and 100",
             ));
@@ -909,7 +915,7 @@ impl FilesClient {
                 tokio::select! {
                     biased;
                     result = &mut request => result,
-                    _ = wait_for_cancel(signal) => match tokio::time::timeout(std::time::Duration::from_secs(30), &mut request).await {
+                    _ = wait_for_cancel(signal) => match tokio::time::timeout(START_CANCEL_GRACE, &mut request).await {
                         Ok(result) => result,
                         Err(_) => Err(Error::new(crate::ErrorKind::Timeout, "multipart start timed out; its outcome is unknown")),
                     },
@@ -1062,8 +1068,7 @@ impl FilesClient {
             if !seen_cursors.insert(cursor) {
                 return Err(Error::serialization("part listing cursor repeated"));
             }
-            let request =
-                serde_json::json!({"fileId":file_id,"startPartNumber":cursor,"maxPartCount":1000});
+            let request = serde_json::json!({"fileId":file_id,"startPartNumber":cursor,"maxPartCount":MAX_PART_PAGE_SIZE});
             let page = parts_page(&self.client, request).await?;
             let values = page
                 .get("parts")
@@ -1154,8 +1159,7 @@ impl FilesClient {
         let mut seen = std::collections::HashSet::new();
         let mut matching = Vec::new();
         loop {
-            let mut request =
-                serde_json::json!({"bucketId":bucket,"namePrefix":name,"maxFileCount":100});
+            let mut request = serde_json::json!({"bucketId":bucket,"namePrefix":name,"maxFileCount":MAX_UNFINISHED_PAGE_SIZE});
             if let Some(cursor) = &cursor {
                 request["startFileId"] = serde_json::json!(cursor);
             }
@@ -1560,8 +1564,15 @@ impl FilesClient {
         body: &B,
         options: UploadOptions,
     ) -> Result<UploadResult, Error> {
-        self.upload_unknown_with_limit(bucket, name, body, options, 10_000, LARGE_FILE_LIMIT_BYTES)
-            .await
+        self.upload_unknown_with_limit(
+            bucket,
+            name,
+            body,
+            options,
+            usize::from(MAX_LARGE_FILE_PARTS),
+            LARGE_FILE_LIMIT_BYTES,
+        )
+        .await
     }
 
     async fn upload_unknown_with_limit<B: UploadBody>(

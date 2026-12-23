@@ -1,7 +1,10 @@
 //! Compose ordered upload and copy parts into a large file.
 use crate::error::Error;
 use crate::files::copy::CopyRange;
-use crate::files::large_upload::FinishIdentity;
+use crate::files::large_upload::{
+    CLEANUP_TIMEOUT, FinishIdentity, LARGE_FILE_LIMIT_BYTES, MAX_LARGE_FILE_PARTS,
+    START_CANCEL_GRACE,
+};
 use crate::files::{FileVersion, FilesClient};
 use crate::types::{BucketId, FileId};
 use tokio::io::AsyncRead;
@@ -167,15 +170,14 @@ impl ComposeOptions {
 }
 
 fn checked_total(total: u64, size: u64) -> Result<u64, Error> {
-    const MAX: u64 = 10_000_000_000_000;
-    if total > MAX || size > MAX - total {
+    if total > LARGE_FILE_LIMIT_BYTES || size > LARGE_FILE_LIMIT_BYTES - total {
         return Err(Error::invalid_config("compose exceeds 10 TB"));
     }
     Ok(total + size)
 }
 
 fn validate_layout(parts: &[ComposePart]) -> Result<(), Error> {
-    if !(2..=10_000).contains(&parts.len()) {
+    if !(2..=usize::from(MAX_LARGE_FILE_PARTS)).contains(&parts.len()) {
         return Err(Error::invalid_config("compose requires 2 to 10000 parts"));
     }
     let mut total = 0u64;
@@ -279,7 +281,7 @@ impl FilesClient {
             tokio::pin!(start);
             tokio::select! {
                 result = &mut start => result?,
-                _ = token.cancelled() => match tokio::time::timeout(std::time::Duration::from_secs(30), &mut start).await {
+                _ = token.cancelled() => match tokio::time::timeout(START_CANCEL_GRACE, &mut start).await {
                     Ok(Ok(start)) => start,
                     _ => return Err(Error::new(crate::ErrorKind::Cancelled, "composition cancelled; start outcome may be unknown")),
                 },
@@ -373,11 +375,8 @@ impl FilesClient {
             }
             Err(error) if guard.id.is_none() => Err(error),
             Err(error) => {
-                let cleanup = tokio::time::timeout(
-                    std::time::Duration::from_secs(30),
-                    cancel(&self.client, &id),
-                )
-                .await;
+                let cleanup =
+                    tokio::time::timeout(CLEANUP_TIMEOUT, cancel(&self.client, &id)).await;
                 guard.id = None;
                 match cleanup {
                     Ok(Ok(())) => Err(error),
