@@ -92,7 +92,10 @@ impl ParallelDownloadOptions {
         self.progress_callback = Some(crate::progress::Callback::new(callback));
         self
     }
-    /// Set the chunk size in bytes; zero is invalid.
+    /// Set the chunk size in bytes (1 through `isize::MAX`).
+    ///
+    /// This setter accepts any value. [`FilesClient::parallel_download`] returns
+    /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
     ///
     /// ```
     /// # use backblaze::files::parallel::*;
@@ -107,6 +110,9 @@ impl ParallelDownloadOptions {
         self
     }
     /// Set the maximum number of buffered or in-flight chunks (1 through 32).
+    ///
+    /// This setter accepts any value. [`FilesClient::parallel_download`] returns
+    /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
     ///
     /// ```
     /// # use backblaze::files::parallel::*;
@@ -153,6 +159,7 @@ pub struct ParallelDownload {
     ready: BTreeMap<u64, Bytes>,
     in_flight: FuturesUnordered<ChunkFuture>,
     hash: Sha1,
+    hashed_in_chunk: usize,
     expected_sha1: Option<String>,
     verification: Verification,
     finished: bool,
@@ -224,9 +231,20 @@ impl ParallelDownload {
             }
             self.schedule();
             let next = self.next_to_emit;
+            if let Some(bytes) = self.ready.get(&next) {
+                let end = (self.hashed_in_chunk + 1024 * 1024).min(bytes.len());
+                let slice = bytes.slice(self.hashed_in_chunk..end);
+                let complete = end == bytes.len();
+                self.hash.update(&slice);
+                self.hashed_in_chunk = end;
+                if !complete {
+                    cx.waker().wake_by_ref();
+                    return Poll::Pending;
+                }
+            }
             if let Some(bytes) = self.ready.remove(&next) {
+                self.hashed_in_chunk = 0;
                 self.next_to_emit += 1;
-                self.hash.update(&bytes);
                 if self.next_to_emit == self.count {
                     return Poll::Ready(Some(self.finish_verification().map(|()| bytes)));
                 }
@@ -438,6 +456,10 @@ pub(crate) fn head_metadata(
 
 impl FilesClient {
     /// Download one version concurrently in bounded, ordered chunks.
+    ///
+    /// Chunk size must be 1 through `isize::MAX`, and concurrency must be 1 through 32.
+    /// Invalid options return [`crate::ErrorKind::InvalidConfig`] before sending a request.
+    ///
     /// Dropping the stream drops all in-flight request futures; callers may apply their own deadline.
     pub async fn parallel_download(
         &self,
@@ -586,6 +608,7 @@ impl FilesClient {
             ready,
             in_flight: FuturesUnordered::new(),
             hash: Sha1::new(),
+            hashed_in_chunk: 0,
             expected_sha1,
             verification: Verification::Pending,
             finished: false,
