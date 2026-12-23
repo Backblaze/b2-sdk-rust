@@ -712,3 +712,134 @@ async fn multipart_slab_does_not_grow_when_remaining_capacity_is_sufficient() {
     assert_eq!(&slab[..], b"abcdefghijklmnop");
     assert_eq!(slab.try_into_mut().unwrap().capacity(), 16);
 }
+
+mod request_body_characterization {
+    use crate::files::{ListUnfinishedOptions, retention::FileRetention};
+    use crate::transport::{BoxFuture, HttpTransport, TransportError};
+    use crate::types::{BucketId, FileId, LegalHold, RetentionMode};
+    use crate::{Client, ClientOptions, UploadOptions};
+    use bytes::Bytes;
+    use futures_util::TryStreamExt;
+    use http::{Request, Response};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Debug, Default)]
+    struct Capture(Mutex<Vec<(String, Bytes)>>);
+    impl HttpTransport for Capture {
+        fn execute(
+            &self,
+            request: Request<Bytes>,
+        ) -> BoxFuture<'_, Result<Response<Bytes>, TransportError>> {
+            let endpoint = request.uri().path().rsplit('/').next().unwrap().to_owned();
+            let mut calls = self.0.lock().unwrap();
+            let previous = calls.iter().filter(|(name, _)| name == &endpoint).count();
+            calls.push((endpoint.clone(), request.body().clone()));
+            drop(calls);
+            let response = match endpoint.as_str() {
+                "b2_authorize_account" => {
+                    include_str!("../transport/fixtures/authorize_account_master.json")
+                }
+                "b2_start_large_file" => {
+                    include_str!("../../tests/fixtures/synthetic/compose/start.json")
+                }
+                "b2_finish_large_file" => {
+                    include_str!("../../tests/fixtures/synthetic/compose/finish.json")
+                }
+                "b2_cancel_large_file" => {
+                    include_str!("../../tests/fixtures/synthetic/compose/cancel.json")
+                }
+                "b2_list_parts" => r#"{"parts":[],"nextPartNumber":null}"#,
+                "b2_list_unfinished_large_files" if previous == 0 => {
+                    r#"{"files":[],"nextFileId":"next-id"}"#
+                }
+                "b2_list_unfinished_large_files" => r#"{"files":[],"nextFileId":null}"#,
+                _ => panic!("unexpected endpoint {endpoint}"),
+            };
+            Box::pin(async move { Ok(Response::new(Bytes::from_static(response.as_bytes()))) })
+        }
+    }
+
+    #[tokio::test]
+    async fn request_bodies_are_characterized_byte_for_byte() {
+        let transport = Arc::new(Capture::default());
+        let client = Client::new(
+            "id",
+            "test-key",
+            ClientOptions::new().with_transport(transport.clone()),
+        )
+        .await
+        .unwrap();
+        let bucket = BucketId::new("4a48fe8875c6214145260818").unwrap();
+        let files = client.files();
+        let plain = UploadOptions::default();
+        let locked = UploadOptions::default()
+            .with_retention(FileRetention::new(
+                RetentionMode::Governance,
+                std::time::UNIX_EPOCH + std::time::Duration::from_millis(2_000_000_000_000),
+            ))
+            .with_legal_hold(LegalHold::On);
+        let b2 = UploadOptions::default().with_sse_b2();
+        let customer = UploadOptions::default()
+            .with_customer_key(crate::encryption::SseCustomerKey::new([7; 32]));
+        for options in [&plain, &locked, &b2, &customer] {
+            files
+                .start_large_file(&bucket, "output", options)
+                .await
+                .unwrap();
+        }
+        let id = FileId::new("fixture-large").unwrap();
+        files
+            .finish_large(
+                &id,
+                vec!["hash-a".into(), "hash-b".into()],
+                super::super::FinishIdentity {
+                    length: 5_000_003,
+                    digest: None,
+                    started_here: true,
+                },
+                &mut None,
+            )
+            .await
+            .unwrap();
+        let _: Vec<_> = files
+            .list_parts(&id, None)
+            .unwrap()
+            .try_collect()
+            .await
+            .unwrap();
+        let _: Vec<_> = files
+            .list_unfinished_large_files(
+                &bucket,
+                Some(ListUnfinishedOptions::default().prefix("pre")),
+            )
+            .unwrap()
+            .try_collect()
+            .await
+            .unwrap();
+        let _: Vec<_> = files
+            .list_unfinished_large_files(&bucket, None)
+            .unwrap()
+            .try_collect()
+            .await
+            .unwrap();
+        super::super::cancel_large_file(&client, &id).await.unwrap();
+        let calls = transport.0.lock().unwrap();
+        let bodies: Vec<_> = calls
+            .iter()
+            .filter(|(n, _)| n != "b2_authorize_account")
+            .map(|(_, b)| b.as_ref())
+            .collect();
+        assert_eq!(bodies, vec![
+            br#"{"bucketId":"4a48fe8875c6214145260818","contentType":"b2/x-auto","fileInfo":{},"fileName":"output"}"#.as_slice(),
+            br#"{"bucketId":"4a48fe8875c6214145260818","contentType":"b2/x-auto","fileInfo":{},"fileName":"output","fileRetention":{"mode":"governance","retainUntilTimestamp":2000000000000},"legalHold":"on"}"#,
+            br#"{"bucketId":"4a48fe8875c6214145260818","contentType":"b2/x-auto","fileInfo":{},"fileName":"output","serverSideEncryption":{"algorithm":"AES256","mode":"SSE-B2"}}"#,
+            br#"{"bucketId":"4a48fe8875c6214145260818","contentType":"b2/x-auto","fileInfo":{},"fileName":"output","serverSideEncryption":{"algorithm":"AES256","customerKey":"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=","customerKeyMd5":"y4HAEFCYWuvAXWFTtA1Qpg==","mode":"SSE-C"}}"#,
+            br#"{"fileId":"fixture-large","partSha1Array":["hash-a","hash-b"]}"#,
+            br#"{"fileId":"fixture-large","maxPartCount":100,"startPartNumber":1}"#,
+            br#"{"bucketId":"4a48fe8875c6214145260818","maxFileCount":100,"namePrefix":"pre"}"#,
+            br#"{"bucketId":"4a48fe8875c6214145260818","maxFileCount":100,"namePrefix":"pre","startFileId":"next-id"}"#,
+            br#"{"bucketId":"4a48fe8875c6214145260818","maxFileCount":100}"#,
+            br#"{"fileId":"fixture-large"}"#,
+        ]);
+    }
+}
