@@ -13,14 +13,19 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use bytes::Bytes;
 use futures_util::StreamExt;
 use md5::{Digest, Md5};
+use std::cell::RefCell;
 use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
-struct Capture(Arc<Mutex<Vec<u8>>>);
+thread_local! {
+    static OUTPUT: RefCell<Arc<Mutex<Vec<u8>>>> = RefCell::new(Arc::new(Mutex::new(Vec::new())));
+}
+
+struct Capture;
 impl Write for Capture {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
+        OUTPUT.with(|output| output.borrow().lock().unwrap().extend_from_slice(bytes));
         Ok(bytes.len())
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -28,17 +33,20 @@ impl Write for Capture {
     }
 }
 
-fn capture() -> (Arc<Mutex<Vec<u8>>>, tracing::dispatcher::DefaultGuard) {
+fn capture() -> Arc<Mutex<Vec<u8>>> {
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        let subscriber = tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::new("backblaze=debug"))
+            .with_ansi(false)
+            .without_time()
+            .with_writer(|| Capture)
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
     let output = Arc::new(Mutex::new(Vec::new()));
-    let sink = output.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new("backblaze=debug"))
-        .with_ansi(false)
-        .without_time()
-        .with_writer(move || Capture(sink.clone()))
-        .finish();
-    let guard = tracing::subscriber::set_default(subscriber);
-    (output, guard)
+    OUTPUT.with(|slot| *slot.borrow_mut() = output.clone());
+    output
 }
 
 fn captured(output: &Arc<Mutex<Vec<u8>>>) -> String {
@@ -69,7 +77,7 @@ async fn streaming_download_logs_request_completion_and_failure() {
         )
         .await
         .unwrap();
-    let (output, _guard) = capture();
+    let output = capture();
     let mut reader = client
         .files()
         .download_by_id(
@@ -116,7 +124,7 @@ async fn streaming_download_logs_request_completion_and_failure() {
 #[tokio::test]
 async fn authorize_logs_request_completion_and_terminal_failure() {
     let simulator = Simulator::with_credentials("id", "key");
-    let (output, _guard) = capture();
+    let output = capture();
     let options = || {
         ClientOptions::new()
             .with_transport(Arc::new(simulator.clone()))
@@ -169,7 +177,7 @@ async fn upload_http_error_is_warned() {
     )
     .await
     .unwrap();
-    let (output, _guard) = capture();
+    let output = capture();
     let error = client
         .files()
         .upload(
@@ -203,7 +211,7 @@ async fn known_bucket_and_file_names_are_logged() {
     )
     .await
     .unwrap();
-    let (output, _guard) = capture();
+    let output = capture();
     client.buckets().get("logging-name-bucket").await.unwrap();
     client
         .files()
@@ -241,7 +249,7 @@ async fn known_bucket_and_file_names_are_logged() {
 
 #[tokio::test]
 async fn wire_credentials_never_appear_in_tracing_output() {
-    let (output, _guard) = capture();
+    let output = capture();
 
     let key_id = "logging-test-id";
     let application_key = "logging-test-application-key";
@@ -300,7 +308,6 @@ async fn wire_credentials_never_appear_in_tracing_output() {
         .await
         .unwrap_err();
     assert_eq!(missing_error.status(), Some(404));
-    drop(_guard);
     let captured = captured(&output);
     if std::env::var_os("RUST_LOG").is_some() {
         println!("captured tracing output:\n{captured}");
