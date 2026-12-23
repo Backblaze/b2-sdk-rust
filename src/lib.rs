@@ -1,8 +1,59 @@
-//! Backblaze B2 Cloud Storage SDK for Rust.
+//! A Rust client for the Backblaze B2 Native API.
 //!
-//! This crate provides the foundation: the core wire types, the `X-Bz-File-Name` / `X-Bz-Info-*`
-//! codec, the [`transport`] seam, and the [`Client`] with its authorization session and coalesced
-//! single-refresh 401 gate ([`auth`], [`client`]).
+//! Use [`Client`] to authorize an application key and work with buckets. File operations,
+//! application-key management, sync, encryption, notifications, and download URLs are available
+//! through the optional `unstable-data-plane` feature. The client uses Tokio for asynchronous I/O.
+//!
+//! # Quick start
+//!
+//! Add `backblaze = "0.1.2"` and Tokio with the `macros` and `rt-multi-thread` features to your
+//! dependencies. Create a B2 application key with permission to list the bucket, and set
+//! `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` in your environment.
+//!
+//! ```no_run
+//! use backblaze::{Client, ClientOptions};
+//!
+//! #[tokio::main]
+//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let id = std::env::var("B2_APPLICATION_KEY_ID")?;
+//!     let key = std::env::var("B2_APPLICATION_KEY")?;
+//!     let client = Client::new(id, key, ClientOptions::new()).await?;
+//!     let bucket = client.buckets().get("my-bucket").await?;
+//!     println!("Bucket: {}", bucket.bucket_name);
+//!     Ok(())
+//! }
+//! ```
+//!
+//! # Handling errors
+//!
+//! Operations return [`Error`], which exposes structured classification and service details.
+//! Consider whether an operation is safe to repeat before retrying an error yourself.
+//!
+//! ```no_run
+//! # use backblaze::{Client, Error};
+//! # async fn example(client: &Client) -> Result<(), Error> {
+//! match client.buckets().get("my-bucket").await {
+//!     Ok(bucket) => println!("Found {}", bucket.bucket_name),
+//!     Err(error) if error.is_not_found() => eprintln!("Bucket not found"),
+//!     Err(error) => return Err(error),
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # Cargo features
+//!
+//! | Feature | Default | Purpose |
+//! | --- | --- | --- |
+//! | `reqwest-backend` | Yes | HTTP transport; disable to provide a custom [`transport::HttpTransport`]. |
+//! | `unstable-data-plane` | No | Preview file operations and associated APIs. |
+//! | `simulator` | No | In-process transport for offline testing. |
+//!
+//! # Rust version and stability
+//!
+//! The minimum supported Rust version is **1.88**. This crate is pre-1.0; review release notes
+//! and test your application before upgrading. APIs behind `unstable-data-plane` are preview and
+//! outside the stability guarantees of the rest of the crate.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

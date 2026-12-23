@@ -1,9 +1,7 @@
-//! Bucket create, list, get, update and delete (`bucket-crud` R1–R10).
+//! Bucket creation, listing, retrieval, updates, and deletion.
 //!
-//! [`BucketsClient`] is a view over a [`Client`]; every call goes through the shared executor
-//! (`Client::send_api`) so auth refresh and transient retries apply uniformly (R9) and the
-//! `accountId` comes from the session. Update serialization is the data-loss hot spot: `None`
-//! omits a key (keep), `Some(empty)` sends `{}` / `[]` (clear) (R5, R6).
+//! [`BucketsClient`] shares authorization and retry handling with its [`Client`]. For updates,
+//! `None` preserves a setting and `Some(empty)` clears it.
 
 /// Default Object Lock retention settings (preview).
 #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
@@ -130,7 +128,7 @@ pub struct BucketUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_server_side_encryption: Option<crate::types::DefaultServerSideEncryption>,
     /// Optimistic lock: the update fails with a conflict unless the bucket is at this revision.
-    /// Pass `bucket.revision` to mirror blazer's always-send behavior.
+    /// Pass `bucket.revision` to require the current revision.
     #[serde(rename = "ifRevisionIs", skip_serializing_if = "Option::is_none")]
     pub if_revision_is: Option<i64>,
 }
@@ -224,7 +222,7 @@ impl BucketsClient {
 
     /// Creates the bucket `name`, or returns the existing same-name bucket untouched.
     ///
-    /// Looks the name up first (matching blazer's `NewBucket`); on a hit nothing is created and
+    /// Looks the name up first; on a hit nothing is created and
     /// `attrs` are not applied, which `existed` reports. A `duplicate_bucket_name` 409 from a race
     /// with another creator is surfaced, not retried.
     pub async fn create(&self, name: &str, attrs: BucketCreate) -> Result<CreatedBucket, Error> {

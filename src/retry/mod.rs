@@ -1,12 +1,7 @@
-//! The operation-level retry executor (`foundation/errors-retries` R5–R9).
+//! Retry policies for API and transfer operations.
 //!
-//! The executor wraps a single operation: it runs one attempt, classifies the result through the
-//! shared [`crate::error::Error`] accessors, and then returns, sleeps and retries, renews an upload
-//! URL, or reconciles a timed-out finish. It owns all its retry state in locals, so many operations
-//! retrying at once never share a backoff counter (R10).
-//!
-//! Auth is **not** handled here: a `401` is left to transport-auth's single-refresh gate in
-//! [`crate::client`]. This module adds the transient-failure retry *around* that gate (R3 note).
+//! Operations use separate retry state. Transient failures can be retried with backoff;
+//! authorization refresh is handled by the client.
 
 pub mod clock;
 pub mod policy;

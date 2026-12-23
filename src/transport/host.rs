@@ -1,11 +1,7 @@
-//! Host validation for every B2 endpoint the SDK adopts (R6).
+//! Host validation for B2 endpoints.
 //!
-//! A token is a bearer credential: if the SDK ever sends it to a host it does not control, the token
-//! leaks. So every URL taken from configuration or an authorize response (`apiUrl`, `downloadUrl`,
-//! and later `uploadUrl`) is checked to be `https` on port 443, with a host that is
-//! a documented B2 API, download, S3 or upload hostname, and with no userinfo. This is stricter than
-//! blazer (scheme-only) by design. A development-only host override relaxes it for the simulator,
-//! whose URLs are `http://b2sim.invalid`.
+//! Configured and authorized endpoints must use HTTPS on port 443, have a documented B2 hostname,
+//! and contain no userinfo. A development-only override permits simulator endpoints.
 
 use crate::error::Error;
 use http::Uri;

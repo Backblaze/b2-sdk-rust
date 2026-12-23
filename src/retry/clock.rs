@@ -1,5 +1,4 @@
-//! The sleep seam, so tests drive backoff on a mock clock instead of real time
-//! (`foundation/errors-retries` R5, R6).
+//! Sleep implementations used by the retry executor.
 
 use crate::transport::BoxFuture;
 use std::time::Duration;

@@ -1,4 +1,4 @@
-//! A redacting wrapper for secret values (R5).
+//! A redacting wrapper for secret values.
 //!
 //! A [`Secret`] holds a value that must never reach a log, an error string, a `Debug`/`Display`
 //! rendering or a serialized document. It deliberately does not implement `Serialize`, and its
