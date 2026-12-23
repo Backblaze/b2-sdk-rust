@@ -83,6 +83,16 @@ pub(crate) fn credential_field(name: &str) -> Option<CredentialField> {
     (matches!(
         name,
         "authorizationtoken"
+            | "password"
+            | "passwd"
+            | "passphrase"
+            | "apikey"
+            | "apitoken"
+            | "privatekey"
+            | "secretkey"
+            | "sessiontoken"
+            | "idtoken"
+            | "bearertoken"
             | "authtoken"
             | "accesstoken"
             | "refreshtoken"

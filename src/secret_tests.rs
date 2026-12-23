@@ -399,3 +399,46 @@ mod migrated_debug_secrets_tests {
         );
     }
 }
+
+#[test]
+fn additional_credential_query_names_are_redacted() {
+    for name in [
+        "password",
+        "passwd",
+        "passphrase",
+        "apikey",
+        "apitoken",
+        "privatekey",
+        "secretkey",
+        "sessiontoken",
+        "idtoken",
+        "bearertoken",
+        "api_key",
+        "session-token",
+        "PassWord",
+        "%70assword",
+    ] {
+        let url = format!("https://example.test/path?ordinary=visible&{name}=canary-value");
+        let clean = super::redact_url(&url);
+        assert!(
+            !clean.contains("canary-value"),
+            "field {name} retained its value"
+        );
+        assert!(clean.contains("https://example.test/path?ordinary=visible&"));
+    }
+}
+
+#[test]
+fn ordinary_query_names_remain_visible() {
+    for name in [
+        "fileId",
+        "bucketName",
+        "keyName",
+        "applicationKeyId",
+        "credential",
+        "passwordPolicy",
+    ] {
+        let url = format!("https://example.test/?{name}=visible");
+        assert_eq!(super::redact_url(&url), url);
+    }
+}
