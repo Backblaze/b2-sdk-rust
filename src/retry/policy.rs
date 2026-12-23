@@ -1,8 +1,7 @@
-//! Retry defaults, call classes and the backoff arithmetic (`foundation/errors-retries` R5, R6, R8).
+//! Retry defaults, call classes, and backoff calculations.
 //!
-//! Defaults follow the Core SDKs page §9, which wins over blazer for this SDK: 5 tries for API
-//! calls and 20 for transfers, 1s base backoff doubling to a 64s cap with +/-10% jitter, and a
-//! `Retry-After` clamped to 64s (blazer uses 500ms/30s). See `docs/b2-contracts.md`.
+//! The defaults allow five attempts for API calls and twenty for transfers. Backoff starts at one
+//! second, doubles up to 64 seconds, and uses 10% jitter. `Retry-After` is capped at 64 seconds.
 
 use std::time::Duration;
 
@@ -21,13 +20,12 @@ pub enum CallClass {
     Upload,
 }
 
-/// Whether a call may be safely replayed. Drives the narrowed retry set for non-idempotent calls
-/// (R8).
+/// Whether a call may be safely replayed. Drives the narrowed retry set for non-idempotent calls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Idempotency {
-    /// Safe to replay: retried on the full transient set (R3).
+    /// Safe to replay: retried on the full transient set.
     Idempotent,
-    /// Unsafe to replay: retried only on a pre-transmission failure or an explicit 408/429/503 (R8).
+    /// Unsafe to replay: retried only on a pre-transmission failure or an explicit 408/429/503.
     NonIdempotent,
 }
 
@@ -55,7 +53,7 @@ const IDEMPOTENT_METHODS: &[&str] = &[
     "b2_update_file_retention",
 ];
 
-/// Classifies a B2 method as idempotent or not (R8). Unknown methods default to non-idempotent.
+/// Classifies a B2 method as idempotent or not. Unknown methods default to non-idempotent.
 pub fn idempotency_of(method: &str) -> Idempotency {
     if IDEMPOTENT_METHODS.contains(&method) {
         Idempotency::Idempotent
@@ -71,19 +69,19 @@ pub fn idempotency_of(method: &str) -> Idempotency {
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct RetryPolicy {
-    /// Total tries for an API call (R5).
+    /// Total tries for an API call.
     pub api_tries: u32,
-    /// Total tries for a download or upload (R5).
+    /// Total tries for a download or upload.
     pub transfer_tries: u32,
-    /// How many fresh upload URLs an upload may fetch before giving up (R7).
+    /// How many fresh upload URLs an upload may fetch before giving up.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
     #[cfg(feature = "unstable-data-plane")]
     pub upload_url_attempts: u32,
-    /// First backoff delay; doubles each try (R5).
+    /// First backoff delay; doubles each try.
     pub base: Duration,
-    /// Backoff ceiling, and the `Retry-After` clamp (R5, R6).
+    /// Backoff ceiling, and the `Retry-After` clamp.
     pub cap: Duration,
-    /// Multiplicative jitter width, e.g. 0.10 for +/-10% (R5).
+    /// Multiplicative jitter width, e.g. 0.10 for +/-10%.
     pub jitter_frac: f64,
 }
 
@@ -102,7 +100,7 @@ impl Default for RetryPolicy {
 }
 
 impl RetryPolicy {
-    /// The total try budget for `class` (R5).
+    /// The total try budget for `class`.
     pub fn tries(&self, class: CallClass) -> u32 {
         match class {
             CallClass::Api => self.api_tries,
@@ -113,7 +111,7 @@ impl RetryPolicy {
     }
 
     /// The un-jittered backoff before the retry that follows `failed_try` (1-based): `base * 2^(n-1)`
-    /// clamped to `cap` (R5).
+    /// clamped to `cap`.
     pub fn backoff(&self, failed_try: u32) -> Duration {
         let shift = failed_try.saturating_sub(1).min(63);
         let base_ms = self.base.as_millis() as u64;
@@ -123,8 +121,7 @@ impl RetryPolicy {
     }
 
     /// Applies jitter to a backoff: `delay * (1 - frac + 2*frac*unit)` for `unit` in `[0, 1)`, so the
-    /// result lies in `[0.9, 1.1) * delay`, and is clamped so the final sleep never exceeds `cap`
-    /// (R5).
+    /// result lies in `[0.9, 1.1) * delay`, and is clamped so the final sleep never exceeds `cap`.
     pub fn jittered(&self, delay: Duration, unit: f64) -> Duration {
         let mult = (1.0 - self.jitter_frac) + 2.0 * self.jitter_frac * unit.clamp(0.0, 1.0);
         let jittered_ms = (delay.as_millis() as f64 * mult) as u64;
@@ -132,7 +129,7 @@ impl RetryPolicy {
         Duration::from_millis(jittered_ms.min(cap_ms))
     }
 
-    /// The sleep for a server `Retry-After` of `secs` seconds, clamped to `cap` (R6).
+    /// The sleep for a server `Retry-After` of `secs` seconds, clamped to `cap`.
     pub fn retry_after_sleep(&self, secs: u64) -> Duration {
         Duration::from_secs(secs).min(self.cap)
     }

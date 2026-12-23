@@ -1,9 +1,7 @@
-//! `User-Agent` construction and caller-suffix validation (R7).
+//! `User-Agent` construction and caller-suffix validation.
 //!
-//! The SDK sends `b2-sdk/<version> (rust/<rustc>; <os>/<arch>)` (the token and append order follow
-//! the Core SDKs page §9, a deliberate difference from blazer's `blazer/<version>`). A caller may
-//! append a suffix after it; a suffix with CR/LF or any other invalid HTTP header byte is rejected
-//! with [`crate::ErrorKind::InvalidConfig`] rather than silently truncated.
+//! The SDK sends `b2-sdk/<version> (rust/<rustc>; <os>/<arch>)`. A caller may append a suffix;
+//! invalid HTTP header bytes are rejected with [`crate::ErrorKind::InvalidConfig`].
 
 use crate::error::Error;
 

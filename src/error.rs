@@ -1,14 +1,8 @@
-//! The public error type and its classification (`foundation/errors-retries` R1–R4).
+//! Error types and classifications.
 //!
-//! [`Error`] is a single public error for the whole crate: a boxed inner (so `size_of::<Error>()`
-//! stays at one pointer, R1), a `#[non_exhaustive]` [`ErrorKind`], the classification accessors
-//! ([`Error::status`], [`Error::b2_code`], [`Error::request_id`], [`Error::retry_after`],
-//! [`Error::is_retryable`], R2–R3), and a preserved [`std::error::Error::source`] chain that never
-//! exposes `reqwest::Error` in the public API (R4).
-//!
-//! This folds in the minimal error the transport-auth foundation shipped: construction lives in
-//! `pub(crate)` helpers used by `client`, `auth`, `transport` and the retry executor. Response
-//! errors omit unstructured bodies and sanitize recognized credentials before storing diagnostics.
+//! [`Error`] provides structured accessors such as [`Error::status`], [`Error::b2_code`],
+//! and [`Error::is_retryable`], together with a source chain and a non-exhaustive [`ErrorKind`].
+//! Response errors omit unstructured bodies and sanitize recognized credentials.
 
 use crate::secret::{CredentialField, credential_field};
 use crate::types::error_body::ErrorBody;
@@ -27,23 +21,23 @@ use zeroize::Zeroizing;
 pub type BoxError = Box<dyn StdError + Send + Sync + 'static>;
 
 /// The category of an [`Error`]. New variants may be added, so a `match` on it from another crate
-/// must carry a wildcard arm (`#[non_exhaustive]`, R1).
+/// must carry a wildcard arm (`#[non_exhaustive]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
     /// B2 answered with an error status and (usually) a B2 error code — see [`Error::b2_code`].
     Api,
     /// The HTTP exchange could not be completed before the request was sent (DNS, connect, TLS,
-    /// reset). Treated as a pre-transmission failure by the retry rules (R8).
+    /// reset). Treated as a pre-transmission failure by the retry rules.
     Transport,
     /// A request may have reached the service but its outcome is unknown. A non-idempotent call
-    /// is not retried after this (R8).
+    /// is not retried after this.
     Timeout,
     /// Waiting for a shared authorization refresh exceeded its configured bound.
     RefreshStalled,
-    /// A downloaded or uploaded body failed its SHA-1 check. Never retried (R3).
+    /// A downloaded or uploaded body failed its SHA-1 check. Never retried.
     ChecksumMismatch,
-    /// A URL adopted from configuration or an authorize response failed host validation (R3).
+    /// A URL adopted from configuration or an authorize response failed host validation.
     InvalidUrlHost,
     /// A caller-supplied option is invalid (for example a `User-Agent` suffix containing CR/LF).
     InvalidConfig,
@@ -57,7 +51,7 @@ pub enum ErrorKind {
     ObjectLockUnreadable,
     /// A response body could not be parsed into its expected shape.
     Serialization,
-    /// A caller-supplied stream could not be read. Never retried (R8).
+    /// A caller-supplied stream could not be read. Never retried.
     StreamIo,
     /// A non-replayable upload failed and its source cannot be retried.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
@@ -98,7 +92,7 @@ struct ApiDiagnostics {
 
 /// The one error every B2 SDK operation returns.
 ///
-/// The inner data is boxed so the type is a single pointer wide (R1). Use [`Error::kind`] and the
+/// The inner data is boxed so the type is a single pointer wide. Use [`Error::kind`] and the
 /// classification accessors rather than matching the internal shape.
 /// Caller-provided causes are available through [`StdError::source`]. The SDK does not include
 /// their text in its own Display or Debug output.
@@ -648,23 +642,23 @@ impl Error {
         self
     }
 
-    /// The error category (R1).
+    /// The error category.
     pub fn kind(&self) -> ErrorKind {
         self.0.kind
     }
 
-    /// The HTTP status, when the error came from a response (R2).
+    /// The HTTP status, when the error came from a response.
     pub fn status(&self) -> Option<u16> {
         self.0.status
     }
 
-    /// The machine-readable B2 error code, when present (R2). A missing field is `None`, never a
+    /// The machine-readable B2 error code, when present. A missing field is `None`, never a
     /// default.
     pub fn b2_code(&self) -> Option<&str> {
         self.0.code.as_deref()
     }
 
-    /// The `X-Bz-Request-Id` header, when present (R2).
+    /// The `X-Bz-Request-Id` header, when present.
     pub fn request_id(&self) -> Option<&str> {
         self.0.request_id.as_deref()
     }
@@ -682,7 +676,7 @@ impl Error {
     }
 
     /// The server-requested retry delay from `Retry-After`, parsed as integer seconds; a
-    /// non-integer (for example an HTTP-date) or a value `<= 0` is absent (R2, R6).
+    /// non-integer (for example an HTTP-date) or a value `<= 0` is absent.
     pub fn retry_after(&self) -> Option<Duration> {
         self.0.retry_after_secs.map(Duration::from_secs)
     }
@@ -690,7 +684,7 @@ impl Error {
     /// Whether this error is transient and may be retried by an idempotent operation: `408`, `429`,
     /// `500`, `502`, `503`, `504`, or a transport/timeout failure. `400`, `403`, `cap_exceeded`,
     /// `unauthorized`, a checksum mismatch and an invalid URL host are permanent. A `401` is not
-    /// retried here — it is handed to transport-auth's refresh gate (R3).
+    /// retried here — eligible authorization failures are handled by the client's refresh gate.
     pub fn is_retryable(&self) -> bool {
         match self.0.kind {
             ErrorKind::Transport | ErrorKind::Timeout => true,

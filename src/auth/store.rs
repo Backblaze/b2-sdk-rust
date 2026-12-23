@@ -1,12 +1,10 @@
-//! Session persistence (R8).
+//! Session persistence.
 //!
-//! A [`SessionStore`] caches an authorized session so a fresh `Client` can skip `b2_authorize_account`.
-//! The default [`InMemoryStore`] holds it for the process; [`FileStore`] persists it as a JSON
-//! document. The application key is **never** stored — only the token and endpoints, exactly the
-//! fields blazer's `AuthData` persists. A corrupt, oversized (> 1 MiB) or key-mismatched file is a
-//! cache miss for `Client::new`; direct store loads report corruption as `SessionStoreError::Invalid`.
-//! Clearing is best-effort by key ID, without cross-process locking: another writer can race the
-//! identity check and removal. An unidentifiable corrupt cache is left in place until a later save.
+//! A [`SessionStore`] caches an authorized session. [`InMemoryStore`] keeps it in memory;
+//! [`FileStore`] persists the token and endpoints, but never the application key. Corrupt,
+//! oversized, or key-mismatched files are cache misses for `Client::new`. Direct loads report
+//! corruption as `SessionStoreError::Invalid`. Clearing is best-effort without cross-process
+//! locking; an unidentifiable corrupt cache remains until a later save.
 
 use crate::types::auth::Allowed;
 use crate::types::{AccountId, B2TimestampMillis};
@@ -196,7 +194,7 @@ impl SessionStore for InMemoryStore {
 /// (0700 on Unix) and a 0600 session file. The store does not change existing permissions.
 /// FileStore::new is infallible and does not access the filesystem. Validation occurs during
 /// Client::new or the first direct store operation; unsafe modes return a session-store I/O error.
-/// This follows [blazer's cache mode checks](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/accountinfo.go#L263-L295).
+/// See the [permission-check reference](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/accountinfo.go#L263-L295).
 ///
 /// ```no_run
 /// use std::sync::Arc;

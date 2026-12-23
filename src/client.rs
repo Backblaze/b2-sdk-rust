@@ -1,15 +1,11 @@
-//! The `Client`: construction, authorization, the shared session and the coalesced single-refresh
-//! 401 gate (R1–R4, R6–R9).
+//! Client construction, authorization, and shared sessions.
 //!
-//! A [`Client`] wraps an `Arc<ClientInner>`, so cloning is cheap and every clone shares one
-//! authorized session (R3). It is concrete (no type parameters), `Clone + Send + Sync + Debug +
-//! 'static`, and every public async method's future is `Send` (R2). Construction authorizes once
-//! (or reuses a cached session) and populates the session (R1, R8).
+//! Cloning a [`Client`] is cheap and its clones share an authorized session. Construction
+//! authorizes the application key or reuses a cached session. Public async methods return
+//! `Send` futures.
 //!
-//! On a non-upload `401`, [`Client::post_json`] re-authorizes **at most once per operation** and
-//! shares each refresh result among requests that used the same session generation.
-//! Only `bad_auth_token` and `expired_auth_token` trigger a refresh. A second eligible
-//! 401 in the same operation is returned as an error.
+//! For eligible authorization failures, the client refreshes the session at most once per
+//! operation and shares the refresh result among requests using the same session generation.
 
 use crate::auth::store::StoredSession;
 use crate::auth::{AuthSession, InMemoryStore, SessionStore, SessionStoreError};
@@ -81,7 +77,7 @@ fn record_persistence_warning(
 }
 
 /// Options for [`Client::new`]: a custom transport, an API-base override, a `User-Agent` suffix, a
-/// session store, and the simulator-only host-allowlist override for the local simulator (R8).
+/// session store, and the simulator-only host-allowlist override for the local simulator.
 #[derive(Default)]
 pub struct ClientOptions {
     transport: Option<Arc<dyn HttpTransport>>,
@@ -406,7 +402,7 @@ impl std::fmt::Debug for Client {
 
 impl Client {
     /// Constructs a client for `key_id` / `key`, authorizing immediately unless a valid cached
-    /// session is found in the store (R1, R8). This requires a Tokio runtime; session-store
+    /// session is found in the store. This requires a Tokio runtime; session-store
     /// operations run on its blocking pool.
     pub async fn new(
         key_id: impl Into<String>,
@@ -874,7 +870,7 @@ impl Client {
     }
 
     /// Sends an authorized JSON `POST` to the B2 Native API `endpoint` (for example
-    /// `"b2_list_buckets"`), re-authorizing once on a refresh-eligible `401` (R4).
+    /// `"b2_list_buckets"`), re-authorizing once on a refresh-eligible `401`.
     ///
     /// Returns the response whatever its status; the caller classifies a non-`401` error status.
     /// Returns an [`crate::ErrorKind::Api`] error when a refresh-eligible `401` persists after

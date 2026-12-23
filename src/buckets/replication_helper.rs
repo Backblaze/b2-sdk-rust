@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 pub struct ReplicationOptions {
     /// Optional explicit rule name.
     pub name: Option<String>,
-    /// Optional priority, from 1 through 2,147,483,647, matching the [blazer helper](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/replication.go).
+    /// Optional priority, from 1 through 2,147,483,647. See the [replication reference](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/replication.go).
     pub priority: Option<u32>,
     /// File prefix; an empty string matches all files.
     pub file_name_prefix: String,

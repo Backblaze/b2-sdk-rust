@@ -2,7 +2,7 @@
 //!
 //! Unreserved bytes (`A-Za-z0-9-_.~`) stay literal; `/` stays literal in file names only; every
 //! other byte becomes `%XX` (uppercase hex), so a space is always `%20`, never `+`. Decoding accepts
-//! either hex case and maps a literal `+` to a space, matching blazer's `url.QueryUnescape`.
+//! either hex case and maps a literal `+` to a space.
 
 use crate::Error;
 
