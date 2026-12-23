@@ -968,3 +968,17 @@ mod migrated_public_shape_tests {
         assert!(!err.is_retryable(), "an invalid host is permanent");
     }
 }
+
+#[test]
+fn api_message_redacts_additional_credential_names() {
+    let message =
+        format!("bucket access denied password={CANARY} and \"apiKey\":\"SECOND_CANARY\"");
+    let body = serde_json::json!({"code": "access_denied", "message": message});
+    let error = Error::from_api_response(&resp(403, &body.to_string(), &[]));
+    for output in [error.to_string(), format!("{error:?}")] {
+        assert!(!output.contains(CANARY));
+        assert!(!output.contains("SECOND_CANARY"));
+        assert!(output.contains("bucket access denied"));
+        assert!(output.contains(" and "));
+    }
+}
