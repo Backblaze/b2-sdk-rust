@@ -84,9 +84,10 @@ customer keys and their MD5 digests, the `Authorization` header value, full requ
 - `src/log.rs` (new): the allowlisted field set as a typed struct (not a stringly-typed map), a
   `CallLog`-style helper (name taken from Anthropic's own pattern, reimplemented here, not copied) that
   emits `tracing::debug!`/`tracing::warn!` events carrying only the allowlisted fields.
-- `src/client.rs`, `src/retry/mod.rs`, and `src/files/download.rs`: instrument request start,
-  retry, and completion/failure with the new log helper. The retry loops are separate, not a
-  single dispatch module.
+- `src/client.rs`, `src/retry/mod.rs`, `src/files/download.rs`, `src/files/upload.rs`, and
+  `src/buckets/mod.rs`: instrument request start, retry, and completion/failure with the new log
+  helper. Streaming downloads and authorization use their own request paths; named operations
+  supply their names directly without parsing request bodies. The retry loops are separate.
 - `docs/usage-guide.md`: replace the "no verbose logging control" statement with real instructions
   (`RUST_LOG=backblaze=debug`).
 - `src/lib.rs` crate-level docs: add the logging section matching Anthropic's docs.rs pattern (this
@@ -106,7 +107,7 @@ customer keys and their MD5 digests, the `Authorization` header value, full requ
   `base64(md5(ssec_key))`, `base64(f"{key_id}:{application_key}")`, and the raw auth token the simulator
   issues (the original draft never seeded or checked the auth token at all, despite listing it as never
   logged). State explicitly in the test what it does *not* cover (e.g. it cannot prove no *other*,
-  unanticipated secret form leaks — only that these four specific wire forms don't).
+  unanticipated secret form leaks — only that these known wire and raw forms don't).
 - A documentation example (not just prose) showing how to actually see log output: enable the
   `logging` feature (if building with `default-features = false`) and install a
   `tracing-subscriber::fmt().with_env_filter(EnvFilter::from_default_env())`-style subscriber before
@@ -134,7 +135,8 @@ T2 — Allowlisted log field struct + emission helper
               and off.
 
 T3 — Instrument the request/retry loop
-     files:   src/client.rs, src/retry/mod.rs, src/files/download.rs
+     files:   src/client.rs, src/retry/mod.rs, src/files/download.rs, src/files/upload.rs,
+              src/buckets/mod.rs
      depends: [depends on: T2]
      verify:  manual run with `RUST_LOG=backblaze=debug` against the simulator shows request, retry and
               completion events with the allowlisted fields populated. `retry::run` logs its
@@ -151,7 +153,8 @@ T4 — Redaction regression test, wire-form accurate
      verify:  test seeds a fixture SSE-C key, application key ID + key, and the simulator's issued auth
               token; independently computes `base64(key)`, `base64(md5(key))`, and
               `base64(f"{key_id}:{key}")` per `src/encryption.rs` and `src/client.rs`'s own encoding;
-              asserts none of these four values appear in captured log output.
+              checks those values plus the raw application key, account token, and upload-URL token
+              against captured log output. A rejected SSE-C download and terminal failure emit warnings.
               Test fails (red) if a secret value's *encoded* form is temporarily spliced into the log
               helper during development, confirming the test actually catches a realistic leak — not
               just a raw-bytes leak that can't occur. This red/green check happens once during

@@ -327,6 +327,12 @@ impl BucketsClient {
     /// Looks a bucket up by exact name; a missing bucket is a not-found error
     /// ([`Error::is_not_found`]).
     pub async fn get(&self, name: &str) -> Result<Bucket, Error> {
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            bucket_name: Some(name),
+            ..Default::default()
+        }
+        .debug();
         let filter = BucketFilter {
             bucket_name: Some(name.to_string()),
             ..Default::default()
@@ -336,6 +342,13 @@ impl BucketsClient {
             .into_iter()
             .find(|b| b.bucket_name == name)
             .ok_or_else(|| {
+                #[cfg(feature = "logging")]
+                crate::log::CallLog {
+                    bucket_name: Some(name),
+                    status: Some(404),
+                    ..Default::default()
+                }
+                .warn();
                 Error::api_status(404, format!("bucket {name} not found")).with_code("not_found")
             })
     }

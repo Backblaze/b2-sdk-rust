@@ -590,6 +590,13 @@ impl FilesClient {
         name: &str,
         options: DownloadOptions,
     ) -> Result<DownloadReader, Error> {
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            bucket_name: Some(bucket.as_str()),
+            file_name: Some(name),
+            ..Default::default()
+        }
+        .debug();
         let path = crate::codec::encode_download_name(name).map(|encoded| {
             format!(
                 "/file/{}/{encoded}",

@@ -729,7 +729,10 @@ impl Client {
                 bytes: result.as_ref().ok().map(|response| response.body().len()),
                 ..Default::default()
             };
-            if result.is_ok() {
+            if result
+                .as_ref()
+                .is_ok_and(|response| response.status().is_success())
+            {
                 fields.debug();
             } else {
                 fields.warn();
@@ -775,12 +778,51 @@ impl Client {
             let request = builder
                 .body(Bytes::new())
                 .map_err(|_| Error::invalid_config("building download request"))?;
-            let response = self
-                .inner
-                .transport
-                .execute_stream(request)
-                .await
-                .map_err(|_| Error::transport("streaming download request failed"))?;
+            #[cfg(feature = "logging")]
+            let started = std::time::Instant::now();
+            #[cfg(feature = "logging")]
+            let safe_path =
+                crate::codec::decode_file_name(path.split('?').next().unwrap_or("")).ok();
+            #[cfg(feature = "logging")]
+            crate::log::CallLog {
+                method: Some(method.as_str()),
+                path: safe_path.as_deref(),
+                ..Default::default()
+            }
+            .debug();
+            let response = match self.inner.transport.execute_stream(request).await {
+                Ok(response) => response,
+                Err(_) => {
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        method: Some(method.as_str()),
+                        path: safe_path.as_deref(),
+                        duration_ms: Some(started.elapsed().as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
+                    return Err(Error::transport("streaming download request failed"));
+                }
+            };
+            #[cfg(feature = "logging")]
+            {
+                let fields = crate::log::CallLog {
+                    method: Some(method.as_str()),
+                    path: safe_path.as_deref(),
+                    status: Some(response.status().as_u16()),
+                    request_id: response
+                        .headers()
+                        .get("x-bz-request-id")
+                        .and_then(|value| value.to_str().ok()),
+                    duration_ms: Some(started.elapsed().as_millis()),
+                    ..Default::default()
+                };
+                if response.status().is_success() {
+                    fields.debug();
+                } else {
+                    fields.warn();
+                }
+            }
             if response.status() != StatusCode::UNAUTHORIZED {
                 return Ok(response);
             }
@@ -1318,7 +1360,49 @@ async fn do_authorize(
         retry::Idempotency::Idempotent,
         AUTHORIZE_SEED.fetch_add(1, Ordering::Relaxed),
         |_| async {
-            let mut response = transport.execute(request.clone()).await?;
+            #[cfg(feature = "logging")]
+            let started = std::time::Instant::now();
+            #[cfg(feature = "logging")]
+            crate::log::CallLog {
+                method: Some("GET"),
+                path: Some("b2_authorize_account"),
+                ..Default::default()
+            }
+            .debug();
+            let mut response = match transport.execute(request.clone()).await {
+                Ok(response) => response,
+                Err(error) => {
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        method: Some("GET"),
+                        path: Some("b2_authorize_account"),
+                        duration_ms: Some(started.elapsed().as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
+                    return Err(error.into());
+                }
+            };
+            #[cfg(feature = "logging")]
+            {
+                let fields = crate::log::CallLog {
+                    method: Some("GET"),
+                    path: Some("b2_authorize_account"),
+                    status: Some(response.status().as_u16()),
+                    request_id: response
+                        .headers()
+                        .get("x-bz-request-id")
+                        .and_then(|value| value.to_str().ok()),
+                    duration_ms: Some(started.elapsed().as_millis()),
+                    bytes: Some(response.body().len()),
+                    ..Default::default()
+                };
+                if response.status().is_success() {
+                    fields.debug();
+                } else {
+                    fields.warn();
+                }
+            }
             if response.status().is_success() {
                 Ok(response)
             } else {
