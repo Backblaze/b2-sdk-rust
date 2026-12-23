@@ -1,0 +1,3 @@
+kind: changed
+body: "unstable-data-plane (upload/download) is now part of the default feature set."
+breaking: true
