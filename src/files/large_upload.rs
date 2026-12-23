@@ -1318,11 +1318,6 @@ impl FilesClient {
             body.reopen()
                 .map(|source| Arc::new(LegacyRangeSource(source)) as Arc<dyn ReplayableSource>)
         });
-        let concurrency = if replay_source.is_some() {
-            concurrency
-        } else {
-            1
-        };
         let mut source = body
             .open()
             .await

@@ -3149,12 +3149,12 @@ fn upload_body_docs_distinguish_single_pass_memory_bounds() {
         .rsplit("/// A source that can open")
         .next()
         .unwrap();
-    assert!(docs.contains("Known-length single-pass uploads retain one part buffer"));
-    assert!(
-        docs.contains("Unknown-length single-pass uploads buffer up to `concurrency` part slabs")
-    );
+    assert!(docs.contains(
+        "Single-pass uploads (known- or unknown-length) buffer up to `concurrency` part slabs"
+    ));
     assert!(docs.contains("`concurrency × part_size`"));
     assert!(!docs.contains("Single-pass uploads retain one part buffer at a time"));
+    assert!(!docs.contains("Known-length single-pass uploads retain one part buffer"));
 }
 
 #[cfg(feature = "simulator")]
