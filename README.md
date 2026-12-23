@@ -25,15 +25,13 @@ transport — drop it with `default-features = false` to supply a custom transpo
 
 ## Quick start
 
-```rust
-use backblaze::{Client, ClientOptions, UploadOptions};
+```rust,no_run
+use backblaze::{Client, UploadOptions};
 use bytes::Bytes;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let id = std::env::var("B2_APPLICATION_KEY_ID")?;
-    let key = std::env::var("B2_APPLICATION_KEY")?;
-    let client = Client::new(id, key, ClientOptions::new()).await?;
+    let client = Client::from_env().await?;
 
     let bucket = client.buckets().get("my-app-data").await?;
     let uploaded = client
@@ -68,7 +66,7 @@ Each of these needs `unstable-data-plane` unless noted; see the linked section o
 
 ### Buckets
 
-```rust
+```rust,ignore
 let bucket = client.buckets().get("my-bucket").await?;
 println!("{}: {}", bucket.bucket_name, bucket.bucket_id);
 ```
@@ -78,7 +76,7 @@ See [Work with buckets](docs/usage-guide.md#work-with-buckets). Bucket lookup do
 
 ### Uploads
 
-```rust
+```rust,ignore
 let source = UploadFile::open(path).await?;
 let options = UploadOptions::default()
     .with_part_size(10_000_000)
@@ -95,7 +93,7 @@ asynchronously.
 
 ### Downloads
 
-```rust
+```rust,ignore
 let mut reader = client.files().download_by_id(&file_id, DownloadOptions::default()).await?;
 reader.read_to_end(&mut body).await?;
 ```
@@ -108,7 +106,7 @@ the raw path; otherwise use download-by-ID.
 
 ### Application keys
 
-```rust
+```rust,ignore
 let stream = client.keys().list(None)?;
 ```
 
@@ -116,7 +114,7 @@ See [Manage application keys](docs/usage-guide.md#manage-application-keys).
 
 ### Server-side encryption
 
-```rust
+```rust,ignore
 let options = UploadOptions::default().with_sse_b2();
 // or, for SSE-C:
 let options = UploadOptions::default().with_customer_key(SseCustomerKey::new(key));

@@ -2219,3 +2219,62 @@ async fn stored_session_rejects_each_missing_required_field() {
         );
     }
 }
+
+#[test]
+fn from_env_uses_isolated_credentials() {
+    const CASE: &str = "B2_FROM_ENV_TEST_CASE";
+    if let Ok(case) = std::env::var(CASE) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let simulator = Simulator::with_credentials("fixture-id", "fixture-key");
+            let options = ClientOptions::new()
+                .with_transport(Arc::new(simulator))
+                .with_danger_accept_any_host();
+            let result = Client::from_env_with(options).await;
+            match case.as_str() {
+                "missing" | "empty_id" | "empty_key" => {
+                    assert_eq!(result.err().unwrap().kind(), ErrorKind::InvalidConfig);
+                }
+                "present" => {
+                    assert!(result.is_ok(), "fixture credentials must authorize");
+                }
+                "swapped" => {
+                    assert!(
+                        result.is_err(),
+                        "swapped credentials must fail authorization"
+                    );
+                }
+                _ => panic!("unknown test case"),
+            }
+        });
+        return;
+    }
+    for (case, id, key) in [
+        ("missing", None, None),
+        ("empty_id", Some(""), Some("fixture-key")),
+        ("empty_key", Some("fixture-id"), Some("")),
+        ("present", Some("fixture-id"), Some("fixture-key")),
+        ("swapped", Some("fixture-key"), Some("fixture-id")),
+    ] {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "client::tests::from_env_uses_isolated_credentials",
+                "--nocapture",
+            ])
+            .env(CASE, case)
+            .env_remove("B2_APPLICATION_KEY_ID")
+            .env_remove("B2_APPLICATION_KEY");
+        if let Some(id) = id {
+            child.env("B2_APPLICATION_KEY_ID", id);
+        }
+        if let Some(key) = key {
+            child.env("B2_APPLICATION_KEY", key);
+        }
+        assert!(child.status().unwrap().success(), "case {case} failed");
+    }
+}
