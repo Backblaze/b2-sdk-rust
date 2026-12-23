@@ -191,14 +191,9 @@ impl crate::buckets::BucketsClient {
             )
         };
         let bucket = self
-            .list(&crate::buckets::BucketFilter {
-                bucket_id: Some(id.clone()),
-                ..Default::default()
-            })
+            .find_by_id(id)
             .await
             .map_err(|error| unreadable().with_source(Box::new(error)))?
-            .into_iter()
-            .find(|bucket| &bucket.bucket_id == id)
             .ok_or_else(unreadable)?;
         let current = match bucket.replication_configuration {
             Some(envelope) if !envelope.is_client_authorized_to_read => return Err(unreadable()),

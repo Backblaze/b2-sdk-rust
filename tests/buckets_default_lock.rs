@@ -112,6 +112,24 @@ fn bucket_default_lock_r4_parses_compliance_null_hidden_unknown() {
         };
         assert!(config.default_retention.is_none());
     }
+    for settings in [
+        json!({"isFileLockEnabled":true}),
+        json!({"isFileLockEnabled":true,"defaultRetention":{"mode":"governance","period":null}}),
+        json!({"isFileLockEnabled":true,"defaultRetention":{"mode":null,"period":"malformed"}}),
+    ] {
+        let value = bucket(json!({"isClientAuthorizedToRead":true,"value":settings}));
+        let FileLockRead::Visible(config) = value.typed_file_lock_configuration().unwrap() else {
+            panic!("expected visible")
+        };
+        assert!(config.default_retention.is_none());
+    }
+    let value = bucket(
+        json!({"isClientAuthorizedToRead":true,"value":{"isFileLockEnabled":true,"defaultRetention":{"mode":"governance","period":{"unit":"days","duration":"bad"}}}}),
+    );
+    assert_eq!(
+        value.typed_file_lock_configuration().unwrap_err().kind(),
+        backblaze::ErrorKind::Serialization
+    );
     let value = bucket(json!({"isClientAuthorizedToRead":false,"value":null}));
     assert!(matches!(
         value.typed_file_lock_configuration().unwrap(),
@@ -140,6 +158,7 @@ struct Capture {
     simulator: Simulator,
     calls: Mutex<Vec<(String, Value)>>,
     hidden: Mutex<bool>,
+    malformed_lock: Mutex<Option<Value>>,
     fail_list: Mutex<bool>,
     fail_list_status: Mutex<u16>,
     fail_update: Mutex<bool>,
@@ -181,6 +200,16 @@ impl HttpTransport for Capture {
                         .unwrap())
                 });
             }
+            let malformed = self.malformed_lock.lock().unwrap().clone();
+            if let Some(value) = malformed {
+                return Box::pin(async move {
+                    let response = self.simulator.execute(request).await?;
+                    let mut body: Value = serde_json::from_slice(response.body()).unwrap();
+                    body["buckets"][0]["fileLockConfiguration"] =
+                        json!({"isClientAuthorizedToRead":true,"value":value});
+                    Ok(Response::new(Bytes::from(body.to_string())))
+                });
+            }
             if *self.hidden.lock().unwrap() {
                 return Box::pin(async move {
                     let response = self.simulator.execute(request).await?;
@@ -199,6 +228,7 @@ async fn setup() -> (Client, Arc<Capture>) {
         simulator: Simulator::new(),
         calls: Mutex::new(Vec::new()),
         hidden: Mutex::new(false),
+        malformed_lock: Mutex::new(None),
         fail_list: Mutex::new(false),
         fail_list_status: Mutex::new(403),
         fail_update: Mutex::new(false),
@@ -578,4 +608,37 @@ async fn object_lock_read_failure_preserves_transient_retry_classification() {
             .iter()
             .all(|(path, _)| !path.ends_with("b2_update_bucket"))
     );
+}
+
+#[tokio::test]
+async fn malformed_lock_read_preserves_parse_cause() {
+    use std::error::Error as _;
+    for malformed in [json!({}), json!({"isFileLockEnabled":"yes"})] {
+        let (client, capture) = setup().await;
+        let id = capture.simulator.seed("malformed-lock");
+        *capture.malformed_lock.lock().unwrap() = Some(malformed);
+        let error = client
+            .buckets()
+            .update(&id, {
+                let mut update = BucketUpdate::default();
+                update.file_lock_enabled = Some(true);
+                update
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), backblaze::ErrorKind::ObjectLockUnreadable);
+        let cause = error
+            .source()
+            .and_then(|e| e.downcast_ref::<backblaze::Error>())
+            .expect("parse cause retained");
+        assert_eq!(cause.kind(), backblaze::ErrorKind::Serialization);
+        assert!(
+            capture
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(path, _)| !path.ends_with("b2_update_bucket"))
+        );
+    }
 }

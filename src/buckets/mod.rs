@@ -340,6 +340,27 @@ impl BucketsClient {
             })
     }
 
+    #[cfg(feature = "unstable-data-plane")]
+    pub(super) async fn find_by_id(&self, id: &BucketId) -> Result<Option<Bucket>, Error> {
+        let account_id = self.client.account_id();
+        let response: ListBucketsResponse = self
+            .call(
+                "b2_list_buckets",
+                &ListBody {
+                    account_id: &account_id,
+                    bucket_id: Some(id),
+                    bucket_name: None,
+                    bucket_types: None,
+                },
+            )
+            .await?;
+        let mut buckets = response.buckets;
+        for bucket in &mut buckets {
+            bucket.capture_identity();
+        }
+        Ok(buckets.into_iter().find(|bucket| &bucket.bucket_id == id))
+    }
+
     /// Updates a bucket, sending only the fields set in `update`.
     ///
     /// Enabling Object Lock reads the bucket first, requiring `listBuckets` and
