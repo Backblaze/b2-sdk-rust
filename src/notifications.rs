@@ -2,7 +2,8 @@
 //!
 //! Verify the exact bytes received before parsing; re-encoding JSON changes the signature. A valid
 //! signature does not prove freshness or uniqueness. Delivery is at least once, so applications
-//! must deduplicate on `event_id` and apply any replay policy they need. Test deliveries are not
+//! must deduplicate on a non-empty `event_id` and apply any replay policy they need. An empty ID
+//! means B2 sent no ID; process that event without deduplicating on it. Test deliveries are not
 //! automatically trusted.
 //!
 //! Limit request reads before buffering, even when `Content-Length` is missing or untrusted:
@@ -126,7 +127,8 @@ pub struct Event {
     pub bucket_id: String,
     /// Bucket name.
     pub bucket_name: String,
-    /// Event ID, useful for caller-managed deduplication.
+    /// Event ID for caller-managed deduplication when non-empty. An empty value means B2 sent no
+    /// ID; process the event without deduplicating on this value.
     pub event_id: String,
     /// Event time in milliseconds since the Unix epoch.
     pub event_timestamp: i64,
@@ -179,6 +181,7 @@ pub fn verify_signature(
         let low = hex_digit(pair[1]).ok_or(WebhookError::InvalidSignature)?;
         signature[index] = (high << 4) | low;
     }
+    // HMAC accepts keys of any length, so this error branch cannot be reached.
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.0.as_slice())
         .map_err(|_| WebhookError::EmptySecret)?;
     mac.update(body);
@@ -201,6 +204,7 @@ pub fn parse_events(body: &[u8]) -> Result<Vec<Event>, WebhookError> {
     if entries.iter().any(|entry| !entry.is_object()) {
         return Err(WebhookError::InvalidPayload);
     }
+    // Serde also accepts arrays for structs; reject non-object entries before deserializing.
     serde_json::from_value::<EventNotification>(raw)
         .map(|value| value.events)
         .map_err(|_| WebhookError::InvalidPayload)
