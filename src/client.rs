@@ -712,7 +712,21 @@ impl Client {
         let user_agent = http::HeaderValue::from_str(&self.inner.user_agent)
             .map_err(|_| Error::invalid_config("invalid user agent"))?;
         request.headers_mut().insert(header::USER_AGENT, user_agent);
-        self.inner
+        #[cfg(feature = "logging")]
+        let started = std::time::Instant::now();
+        #[cfg(feature = "logging")]
+        let method = request.method().clone();
+        #[cfg(feature = "logging")]
+        let safe_path = crate::codec::decode_file_name(request.uri().path()).ok();
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            method: Some(method.as_str()),
+            path: safe_path.as_deref(),
+            ..Default::default()
+        }
+        .debug();
+        let result = self
+            .inner
             .transport
             .execute_upload(request)
             .await
@@ -722,7 +736,30 @@ impl Client {
                 } else {
                     Error::from(error).without_upload_transport_details()
                 }
-            })
+            });
+        #[cfg(feature = "logging")]
+        {
+            let fields = crate::log::CallLog {
+                method: Some(method.as_str()),
+                path: safe_path.as_deref(),
+                status: result
+                    .as_ref()
+                    .ok()
+                    .map(|response| response.status().as_u16()),
+                duration_ms: Some(started.elapsed().as_millis()),
+                bytes: result.as_ref().ok().map(|response| response.body().len()),
+                ..Default::default()
+            };
+            if result
+                .as_ref()
+                .is_ok_and(|response| response.status().is_success())
+            {
+                fields.debug();
+            } else {
+                fields.warn();
+            }
+        }
+        result
     }
 
     /// Send a streaming download request through the shared authorization-refresh gate.
@@ -762,12 +799,51 @@ impl Client {
             let request = builder
                 .body(Bytes::new())
                 .map_err(|_| Error::invalid_config("building download request"))?;
-            let response = self
-                .inner
-                .transport
-                .execute_stream(request)
-                .await
-                .map_err(|_| Error::transport("streaming download request failed"))?;
+            #[cfg(feature = "logging")]
+            let started = std::time::Instant::now();
+            #[cfg(feature = "logging")]
+            let safe_path =
+                crate::codec::decode_file_name(path.split('?').next().unwrap_or("")).ok();
+            #[cfg(feature = "logging")]
+            crate::log::CallLog {
+                method: Some(method.as_str()),
+                path: safe_path.as_deref(),
+                ..Default::default()
+            }
+            .debug();
+            let response = match self.inner.transport.execute_stream(request).await {
+                Ok(response) => response,
+                Err(_) => {
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        method: Some(method.as_str()),
+                        path: safe_path.as_deref(),
+                        duration_ms: Some(started.elapsed().as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
+                    return Err(Error::transport("streaming download request failed"));
+                }
+            };
+            #[cfg(feature = "logging")]
+            {
+                let fields = crate::log::CallLog {
+                    method: Some(method.as_str()),
+                    path: safe_path.as_deref(),
+                    status: Some(response.status().as_u16()),
+                    request_id: response
+                        .headers()
+                        .get("x-bz-request-id")
+                        .and_then(|value| value.to_str().ok()),
+                    duration_ms: Some(started.elapsed().as_millis()),
+                    ..Default::default()
+                };
+                if response.status().is_success() {
+                    fields.debug();
+                } else {
+                    fields.warn();
+                }
+            }
             if response.status() != StatusCode::UNAUTHORIZED {
                 return Ok(response);
             }
@@ -804,6 +880,14 @@ impl Client {
             self.inner.policy.backoff(failed_attempt),
             jitter.next_unit(),
         );
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            attempt: Some(failed_attempt),
+            max_attempts: Some(self.inner.policy.transfer_tries),
+            backoff_ms: Some(delay.as_millis()),
+            ..Default::default()
+        }
+        .warn();
         self.inner.sleeper.sleep(delay).await;
     }
 
@@ -912,6 +996,19 @@ impl Client {
         refreshed: &AtomicBool,
     ) -> Result<Response<Bytes>, Error> {
         loop {
+            #[cfg(feature = "logging")]
+            let started = std::time::Instant::now();
+            #[cfg(feature = "logging")]
+            let safe_path =
+                crate::codec::decode_file_name(endpoint.split('?').next().unwrap_or("")).ok();
+            #[cfg(feature = "logging")]
+            crate::log::CallLog {
+                method: Some(method.as_str()),
+                path: safe_path.as_deref(),
+                bytes: Some(body.len()),
+                ..Default::default()
+            }
+            .debug();
             let (session, generation) = self.inner.current();
             let request = self.inner.build_api_request(
                 version,
@@ -921,7 +1018,20 @@ impl Client {
                 method.clone(),
             )?;
             let request_headers = request.headers().clone();
-            let mut response = self.inner.transport.execute(request).await?;
+            let mut response = match self.inner.transport.execute(request).await {
+                Ok(response) => response,
+                Err(error) => {
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        method: Some(method.as_str()),
+                        path: safe_path.as_deref(),
+                        duration_ms: Some(started.elapsed().as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
+                    return Err(error.into());
+                }
+            };
 
             if response.status() == StatusCode::UNAUTHORIZED && should_reauth(&response) {
                 self.inner.refresh(&session, generation, refreshed).await?;
@@ -929,6 +1039,26 @@ impl Client {
             }
             if !response.status().is_success() {
                 Error::record_api_diagnostics(&mut response, &request_headers, &body);
+            }
+            #[cfg(feature = "logging")]
+            {
+                let fields = crate::log::CallLog {
+                    method: Some(method.as_str()),
+                    path: safe_path.as_deref(),
+                    status: Some(response.status().as_u16()),
+                    request_id: response
+                        .headers()
+                        .get("x-bz-request-id")
+                        .and_then(|v| v.to_str().ok()),
+                    duration_ms: Some(started.elapsed().as_millis()),
+                    bytes: Some(response.body().len()),
+                    ..Default::default()
+                };
+                if response.status().is_success() {
+                    fields.debug();
+                } else {
+                    fields.warn();
+                }
             }
             return Ok(response);
         }
@@ -1037,6 +1167,15 @@ impl ClientInner {
         attempt: Arc<RefreshAttempt>,
         refreshed: &AtomicBool,
     ) -> Result<(), Error> {
+        // One reauthorization is allowed per operation; authorize's own retries use api_tries.
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            status: Some(401),
+            attempt: Some(1),
+            max_attempts: Some(1),
+            ..Default::default()
+        }
+        .warn();
         // Spend the operation's budget even if authorize itself returns a transient failure.
         if refreshed.swap(true, Ordering::Relaxed) {
             return Err(Error::api_status(
@@ -1242,7 +1381,49 @@ async fn do_authorize(
         retry::Idempotency::Idempotent,
         AUTHORIZE_SEED.fetch_add(1, Ordering::Relaxed),
         |_| async {
-            let mut response = transport.execute(request.clone()).await?;
+            #[cfg(feature = "logging")]
+            let started = std::time::Instant::now();
+            #[cfg(feature = "logging")]
+            crate::log::CallLog {
+                method: Some("GET"),
+                path: Some("b2_authorize_account"),
+                ..Default::default()
+            }
+            .debug();
+            let mut response = match transport.execute(request.clone()).await {
+                Ok(response) => response,
+                Err(error) => {
+                    #[cfg(feature = "logging")]
+                    crate::log::CallLog {
+                        method: Some("GET"),
+                        path: Some("b2_authorize_account"),
+                        duration_ms: Some(started.elapsed().as_millis()),
+                        ..Default::default()
+                    }
+                    .warn();
+                    return Err(error.into());
+                }
+            };
+            #[cfg(feature = "logging")]
+            {
+                let fields = crate::log::CallLog {
+                    method: Some("GET"),
+                    path: Some("b2_authorize_account"),
+                    status: Some(response.status().as_u16()),
+                    request_id: response
+                        .headers()
+                        .get("x-bz-request-id")
+                        .and_then(|value| value.to_str().ok()),
+                    duration_ms: Some(started.elapsed().as_millis()),
+                    bytes: Some(response.body().len()),
+                    ..Default::default()
+                };
+                if response.status().is_success() {
+                    fields.debug();
+                } else {
+                    fields.warn();
+                }
+            }
             if response.status().is_success() {
                 Ok(response)
             } else {

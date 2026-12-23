@@ -307,6 +307,15 @@ impl DownloadReader {
         );
         let requested = self.bounded.then_some(remaining);
         let attempts = self.attempts;
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            file_id: Some(id.as_str()),
+            attempt: Some(attempts),
+            max_attempts: Some(20),
+            bytes: usize::try_from(remaining).ok(),
+            ..Default::default()
+        }
+        .warn();
         let object_total = self.object_total;
         let sse_headers = self.sse_headers.clone();
         self.resume = Some(Box::pin(async move {
@@ -581,6 +590,13 @@ impl FilesClient {
         name: &str,
         options: DownloadOptions,
     ) -> Result<DownloadReader, Error> {
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            bucket_name: Some(bucket.as_str()),
+            file_name: Some(name),
+            ..Default::default()
+        }
+        .debug();
         let path = crate::codec::encode_download_name(name).map(|encoded| {
             format!(
                 "/file/{}/{encoded}",

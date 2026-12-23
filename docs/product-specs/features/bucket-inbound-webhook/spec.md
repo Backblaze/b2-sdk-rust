@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-inbound-webhook/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.inbound_webhook`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Local signature and event vectors passed in live mode, including `verify_and_parse`.
 End-to-end webhook delivery remains unverified.
@@ -100,7 +100,8 @@ body with its own size cap (the doc example shows `Content-Length` and streaming
 functions on the resulting bytes. `hmac` and `sha2` provide HMAC-SHA256; hex decoding is hand-rolled or
 `hex`, and the comparison uses `Mac::verify_slice`. `WebhookSecret` wraps the secret in `secrecy`. Event
 types are `#[non_exhaustive]` serde structs (camelCase on the wire) with `#[serde(default)]` per-event fields
-and a catch-all event-type variant. Deduplication is documented as the caller's duty keyed on `event_id`.
+and a catch-all event-type variant. Deduplication is the caller's duty, keyed on non-empty `event_id`;
+an empty value means B2 sent no ID and must not be used as a deduplication key.
 
 ## Blazer parity (verified against /tmp/blazer-main)
 

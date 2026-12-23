@@ -94,6 +94,30 @@ fn info(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn invalid_bucket_configuration_is_rejected_before_any_request() {
+    let (buckets, mock) = setup(
+        MASTER,
+        &[(
+            400,
+            r#"{"status":400,"code":"bad_request","message":"invalid"}"#,
+        )],
+    )
+    .await;
+    let attrs = BucketCreate {
+        replication_configuration: Some(json!({})),
+        ..Default::default()
+    };
+    let error = buckets.create("example-bucket", attrs).await.unwrap_err();
+    assert_eq!(error.kind(), crate::ErrorKind::InvalidConfig);
+    assert_eq!(error.status(), None);
+    assert!(
+        calls(&mock).is_empty(),
+        "invalid configuration sent a request"
+    );
+}
+
 #[tokio::test]
 async fn bucket_crud_r1_create_body_and_bucket_id() {
     let (b, m) = setup(MASTER, &[(200, EMPTY_LIST), (200, CREATE)]).await;

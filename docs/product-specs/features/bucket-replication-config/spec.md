@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-replication-config/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.replication_config`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: source rule and destination key mapping persisted and matched
 readback. The exact partial-update request, unreadable-state protection and replication payload

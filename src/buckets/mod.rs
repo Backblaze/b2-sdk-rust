@@ -327,6 +327,12 @@ impl BucketsClient {
     /// Looks a bucket up by exact name; a missing bucket is a not-found error
     /// ([`Error::is_not_found`]).
     pub async fn get(&self, name: &str) -> Result<Bucket, Error> {
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            bucket_name: Some(name),
+            ..Default::default()
+        }
+        .debug();
         let filter = BucketFilter {
             bucket_name: Some(name.to_string()),
             ..Default::default()
@@ -336,8 +342,36 @@ impl BucketsClient {
             .into_iter()
             .find(|b| b.bucket_name == name)
             .ok_or_else(|| {
+                #[cfg(feature = "logging")]
+                crate::log::CallLog {
+                    bucket_name: Some(name),
+                    status: Some(404),
+                    ..Default::default()
+                }
+                .warn();
                 Error::api_status(404, format!("bucket {name} not found")).with_code("not_found")
             })
+    }
+
+    #[cfg(feature = "unstable-data-plane")]
+    pub(super) async fn find_by_id(&self, id: &BucketId) -> Result<Option<Bucket>, Error> {
+        let account_id = self.client.account_id();
+        let response: ListBucketsResponse = self
+            .call(
+                "b2_list_buckets",
+                &ListBody {
+                    account_id: &account_id,
+                    bucket_id: Some(id),
+                    bucket_name: None,
+                    bucket_types: None,
+                },
+            )
+            .await?;
+        let mut buckets = response.buckets;
+        for bucket in &mut buckets {
+            bucket.capture_identity();
+        }
+        Ok(buckets.into_iter().find(|bucket| &bucket.bucket_id == id))
     }
 
     /// Updates a bucket, sending only the fields set in `update`.

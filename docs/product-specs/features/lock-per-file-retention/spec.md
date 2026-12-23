@@ -12,7 +12,7 @@ implements: docs/product-specs/features/lock-per-file-retention/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `lock.per_file_retention`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: governance set, extension and clear with bypass, and HTTP 403
 `access_denied` when shortening compliance retention. Pre-epoch validation also ran locally in

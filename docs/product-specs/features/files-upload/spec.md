@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-upload/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `files.upload`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: a disposable upload returned the expected name, bucket, length, type,
 action, and verified SHA-1. Replay and fault-injected retries remain offline coverage.

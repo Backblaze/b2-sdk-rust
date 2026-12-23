@@ -12,7 +12,7 @@ owner: team:applied-ai
 Audit-driven improvement: a plain `cargo add backblaze` + the default features compiles a client that
 cannot upload or download (verified: `UploadOptions` and `Client::files()` are gated behind
 `unstable-data-plane`, giving `E0432`/`E0599` on a fresh crate). Upload/download is the primary reason
-to use a storage SDK; Anthropic's SDK has no equivalent gate. Felipe decided: turn it on by default.
+to use a storage SDK; turn it on by default.
 Closes https://github.com/Backblaze/b2-sdk-rust/issues/342.
 
 ## Lean-code ladder

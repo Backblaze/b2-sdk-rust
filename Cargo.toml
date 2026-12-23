@@ -40,6 +40,7 @@ tower = { version = "0.5.3", default-features = false, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
 hmac = { version = "0.12.1", optional = true }
 sha2 = "0.10.9"
+tracing = { version = "0.1", optional = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
 cap-std = { version = "4.0.3", optional = true }
@@ -53,7 +54,8 @@ rustix = { version = "1.1.6", features = ["fs"] }
 rustix-linux-procfs = "0.1.1"
 
 [features]
-default = ["reqwest-backend", "unstable-data-plane"]
+default = ["reqwest-backend", "logging", "unstable-data-plane"]
+logging = ["dep:tracing"]
 # File operations and associated APIs; included in the default feature set.
 unstable-data-plane = ["dep:hmac", "dep:cap-std", "dep:cap-fs-ext"]
 # In-crate offline test backend (`transport::Simulator`). Always compiled for the crate's own tests.
@@ -70,6 +72,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["gzip", "b
 proptest = "1.12.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "time", "sync", "test-util"] }
 trybuild = "1.0.126"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1.1.6", features = ["process"] }

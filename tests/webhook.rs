@@ -138,6 +138,15 @@ fn parse_batch_partial_events_and_unknown_type() {
     assert_eq!(events[1].event_timestamp, 0);
 }
 #[test]
+fn parse_missing_and_empty_event_ids_as_empty_strings() {
+    let events = parse_events(br#"{"events":[{"eventId":"known"},{},{"eventId":""}]}"#).unwrap();
+
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].event_id, "known");
+    assert!(events[1].event_id.is_empty());
+    assert!(events[2].event_id.is_empty());
+}
+#[test]
 fn parse_rejects_missing_or_null_events_and_bad_types() {
     for payload in [
         "",

@@ -1,3 +1,3 @@
 kind: Changed
-body: '**Breaking:** Upload and download are now available with default features, and these APIs no longer have a preview stability exemption. For default-feature callers, invalid bucket CORS, lifecycle, replication, and retention settings now return client-side InvalidConfig without an HTTP request instead of a server API 400; update code matching the old error shape.'
+body: '**Breaking:** Upload and download are now available with default features, and these APIs no longer have a preview stability exemption. The `unstable-data-plane` feature name is unchanged, so existing explicit opt-ins continue to work. For default-feature callers, invalid bucket CORS, lifecycle, replication, and retention settings now return client-side InvalidConfig without an HTTP request instead of a server API 400; update code matching the old error shape.'
 time: 2026-12-23T15:19:07.133421-06:00

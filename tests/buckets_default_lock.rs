@@ -112,6 +112,24 @@ fn bucket_default_lock_r4_parses_compliance_null_hidden_unknown() {
         };
         assert!(config.default_retention.is_none());
     }
+    for settings in [
+        json!({"isFileLockEnabled":true}),
+        json!({"isFileLockEnabled":true,"defaultRetention":{"mode":"governance","period":null}}),
+        json!({"isFileLockEnabled":true,"defaultRetention":{"mode":null,"period":"malformed"}}),
+    ] {
+        let value = bucket(json!({"isClientAuthorizedToRead":true,"value":settings}));
+        let FileLockRead::Visible(config) = value.typed_file_lock_configuration().unwrap() else {
+            panic!("expected visible")
+        };
+        assert!(config.default_retention.is_none());
+    }
+    let value = bucket(
+        json!({"isClientAuthorizedToRead":true,"value":{"isFileLockEnabled":true,"defaultRetention":{"mode":"governance","period":{"unit":"days","duration":"bad"}}}}),
+    );
+    assert_eq!(
+        value.typed_file_lock_configuration().unwrap_err().kind(),
+        backblaze::ErrorKind::Serialization
+    );
     let value = bucket(json!({"isClientAuthorizedToRead":false,"value":null}));
     assert!(matches!(
         value.typed_file_lock_configuration().unwrap(),
@@ -140,6 +158,8 @@ struct Capture {
     simulator: Simulator,
     calls: Mutex<Vec<(String, Value)>>,
     hidden: Mutex<bool>,
+    malformed_lock: Mutex<Option<Value>>,
+    prepend_other_bucket: Mutex<bool>,
     fail_list: Mutex<bool>,
     fail_list_status: Mutex<u16>,
     fail_update: Mutex<bool>,
@@ -181,6 +201,28 @@ impl HttpTransport for Capture {
                         .unwrap())
                 });
             }
+            if *self.prepend_other_bucket.lock().unwrap() {
+                return Box::pin(async move {
+                    let response = self.simulator.execute(request).await?;
+                    let mut body: Value = serde_json::from_slice(response.body()).unwrap();
+                    let buckets = body["buckets"].as_array_mut().unwrap();
+                    let mut other = buckets[0].clone();
+                    other["bucketId"] = json!("different-bucket-id");
+                    other["revision"] = json!(buckets[0]["revision"].as_u64().unwrap() + 1);
+                    buckets.insert(0, other);
+                    Ok(Response::new(Bytes::from(body.to_string())))
+                });
+            }
+            let malformed = self.malformed_lock.lock().unwrap().clone();
+            if let Some(value) = malformed {
+                return Box::pin(async move {
+                    let response = self.simulator.execute(request).await?;
+                    let mut body: Value = serde_json::from_slice(response.body()).unwrap();
+                    body["buckets"][0]["fileLockConfiguration"] =
+                        json!({"isClientAuthorizedToRead":true,"value":value});
+                    Ok(Response::new(Bytes::from(body.to_string())))
+                });
+            }
             if *self.hidden.lock().unwrap() {
                 return Box::pin(async move {
                     let response = self.simulator.execute(request).await?;
@@ -199,6 +241,8 @@ async fn setup() -> (Client, Arc<Capture>) {
         simulator: Simulator::new(),
         calls: Mutex::new(Vec::new()),
         hidden: Mutex::new(false),
+        malformed_lock: Mutex::new(None),
+        prepend_other_bucket: Mutex::new(false),
         fail_list: Mutex::new(false),
         fail_list_status: Mutex::new(403),
         fail_update: Mutex::new(false),
@@ -424,6 +468,30 @@ async fn deserialized_invalid_retention_is_rejected_before_transport() {
 }
 
 #[tokio::test]
+async fn object_lock_enable_pins_requested_bucket_revision() {
+    let (client, capture) = setup().await;
+    let id = capture.simulator.seed("lock-exact-id");
+    let bucket = client.buckets().get("lock-exact-id").await.unwrap();
+    *capture.prepend_other_bucket.lock().unwrap() = true;
+    capture.calls.lock().unwrap().clear();
+
+    let result = client
+        .buckets()
+        .update(&id, {
+            let mut update = BucketUpdate::default();
+            update.file_lock_enabled = Some(true);
+            update
+        })
+        .await;
+    let calls = capture.calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert!(calls[0].0.ends_with("b2_list_buckets"));
+    assert!(calls[1].0.ends_with("b2_update_bucket"));
+    assert_eq!(calls[1].1["ifRevisionIs"], bucket.revision);
+    result.unwrap();
+}
+
+#[tokio::test]
 async fn object_lock_enable_honors_caller_revision() {
     let (client, capture) = setup().await;
     let id = capture.simulator.seed("lock-stale");
@@ -578,4 +646,37 @@ async fn object_lock_read_failure_preserves_transient_retry_classification() {
             .iter()
             .all(|(path, _)| !path.ends_with("b2_update_bucket"))
     );
+}
+
+#[tokio::test]
+async fn malformed_lock_read_preserves_parse_cause() {
+    use std::error::Error as _;
+    for malformed in [json!({}), json!({"isFileLockEnabled":"yes"})] {
+        let (client, capture) = setup().await;
+        let id = capture.simulator.seed("malformed-lock");
+        *capture.malformed_lock.lock().unwrap() = Some(malformed);
+        let error = client
+            .buckets()
+            .update(&id, {
+                let mut update = BucketUpdate::default();
+                update.file_lock_enabled = Some(true);
+                update
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), backblaze::ErrorKind::ObjectLockUnreadable);
+        let cause = error
+            .source()
+            .and_then(|e| e.downcast_ref::<backblaze::Error>())
+            .expect("parse cause retained");
+        assert_eq!(cause.kind(), backblaze::ErrorKind::Serialization);
+        assert!(
+            capture
+                .calls
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|(path, _)| !path.ends_with("b2_update_bucket"))
+        );
+    }
 }

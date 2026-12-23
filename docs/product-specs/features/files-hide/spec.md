@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-hide/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `files.hide`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: single-marker hide/reveal and repeat-hide refusal. The missing-name
 hide, concurrent removal and exact-name neighbor cases remain offline coverage.

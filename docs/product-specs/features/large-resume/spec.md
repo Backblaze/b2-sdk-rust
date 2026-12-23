@@ -12,7 +12,7 @@ implements: docs/product-specs/features/large-resume/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `large.resume`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: seeded part length and digest, rejection of a changed source, then
 completion using the original source.

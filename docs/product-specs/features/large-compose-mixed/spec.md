@@ -12,7 +12,7 @@ implements: docs/product-specs/features/large-compose-mixed/intent.md
 From: `docs/product-specs/features/large-compose-mixed/intent.md` (Felipe Fumero). Status: ready for review.
 Covers capability: `large.compose_mixed`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: upload–copy–upload retained exact order, length and whole-file SHA-1.
 [Demo evidence](../../live-verification.md#multipart-and-parallel-transfers).

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/large-multipart/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `large.multipart`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: listed part size and digest, complete byte round trip and whole-file
 SHA-1. Default part-size selection, failure cancellation and lost-finish reconciliation remain
