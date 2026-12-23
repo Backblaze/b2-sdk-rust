@@ -159,6 +159,7 @@ struct Capture {
     calls: Mutex<Vec<(String, Value)>>,
     hidden: Mutex<bool>,
     malformed_lock: Mutex<Option<Value>>,
+    prepend_other_bucket: Mutex<bool>,
     fail_list: Mutex<bool>,
     fail_list_status: Mutex<u16>,
     fail_update: Mutex<bool>,
@@ -200,6 +201,18 @@ impl HttpTransport for Capture {
                         .unwrap())
                 });
             }
+            if *self.prepend_other_bucket.lock().unwrap() {
+                return Box::pin(async move {
+                    let response = self.simulator.execute(request).await?;
+                    let mut body: Value = serde_json::from_slice(response.body()).unwrap();
+                    let buckets = body["buckets"].as_array_mut().unwrap();
+                    let mut other = buckets[0].clone();
+                    other["bucketId"] = json!("different-bucket-id");
+                    other["revision"] = json!(buckets[0]["revision"].as_u64().unwrap() + 1);
+                    buckets.insert(0, other);
+                    Ok(Response::new(Bytes::from(body.to_string())))
+                });
+            }
             let malformed = self.malformed_lock.lock().unwrap().clone();
             if let Some(value) = malformed {
                 return Box::pin(async move {
@@ -229,6 +242,7 @@ async fn setup() -> (Client, Arc<Capture>) {
         calls: Mutex::new(Vec::new()),
         hidden: Mutex::new(false),
         malformed_lock: Mutex::new(None),
+        prepend_other_bucket: Mutex::new(false),
         fail_list: Mutex::new(false),
         fail_list_status: Mutex::new(403),
         fail_update: Mutex::new(false),
@@ -451,6 +465,30 @@ async fn deserialized_invalid_retention_is_rejected_before_transport() {
         assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     }
     assert!(capture.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn object_lock_enable_pins_requested_bucket_revision() {
+    let (client, capture) = setup().await;
+    let id = capture.simulator.seed("lock-exact-id");
+    let bucket = client.buckets().get("lock-exact-id").await.unwrap();
+    *capture.prepend_other_bucket.lock().unwrap() = true;
+    capture.calls.lock().unwrap().clear();
+
+    let result = client
+        .buckets()
+        .update(&id, {
+            let mut update = BucketUpdate::default();
+            update.file_lock_enabled = Some(true);
+            update
+        })
+        .await;
+    let calls = capture.calls.lock().unwrap();
+    assert_eq!(calls.len(), 2);
+    assert!(calls[0].0.ends_with("b2_list_buckets"));
+    assert!(calls[1].0.ends_with("b2_update_bucket"));
+    assert_eq!(calls[1].1["ifRevisionIs"], bucket.revision);
+    result.unwrap();
 }
 
 #[tokio::test]
