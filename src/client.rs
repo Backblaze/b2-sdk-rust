@@ -401,6 +401,27 @@ impl std::fmt::Debug for Client {
 }
 
 impl Client {
+    /// Reads `B2_APPLICATION_KEY_ID` and `B2_APPLICATION_KEY` and authorizes asynchronously.
+    ///
+    /// Uses [`ClientOptions::new`]; use [`Client::new`] for custom options. Missing or empty
+    /// variables return [`crate::ErrorKind::InvalidConfig`]. With no built-in transport feature,
+    /// valid credentials also return `InvalidConfig` because no transport is available.
+    pub async fn from_env() -> Result<Self, Error> {
+        Self::from_env_with(ClientOptions::new()).await
+    }
+
+    pub(crate) async fn from_env_with(options: ClientOptions) -> Result<Self, Error> {
+        fn credential(name: &str) -> Result<String, Error> {
+            std::env::var(name)
+                .ok()
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| Error::invalid_config(format!("{name} must be set and nonempty")))
+        }
+        let id = credential("B2_APPLICATION_KEY_ID")?;
+        let key = credential("B2_APPLICATION_KEY")?;
+        Self::new(id, key, options).await
+    }
+
     /// Constructs a client for `key_id` / `key`, authorizing immediately unless a valid cached
     /// session is found in the store. This requires a Tokio runtime; session-store
     /// operations run on its blocking pool.
