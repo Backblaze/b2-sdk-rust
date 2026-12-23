@@ -1,0 +1,3 @@
+kind: Fixed
+body: Known-length non-replayable large uploads now honor the configured part concurrency.
+time: 2026-12-23T10:00:00-06:00

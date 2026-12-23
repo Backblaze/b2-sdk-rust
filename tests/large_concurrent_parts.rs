@@ -167,6 +167,21 @@ async fn invalid_concurrency_fails_before_upload_requests() {
 }
 
 struct Unknown(Bytes);
+struct KnownSinglePass(Bytes);
+impl backblaze::UploadBody for KnownSinglePass {
+    fn len(&self) -> Option<u64> {
+        Some(self.0.len() as u64)
+    }
+    fn replayable(&self) -> bool {
+        false
+    }
+    fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>> {
+        let bytes = self.0.clone();
+        Box::pin(async move {
+            Ok(Box::pin(futures_util::stream::once(async move { Ok(bytes) })) as RequestBody)
+        })
+    }
+}
 impl backblaze::UploadBody for Unknown {
     fn len(&self) -> Option<u64> {
         None
@@ -232,6 +247,44 @@ impl HttpTransport for SinglePassProbe {
             self.sim.execute_upload(request).await
         })
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn known_length_single_pass_parts_overlap() {
+    let sim = Simulator::new();
+    let bucket = sim.seed("known-single-pass-overlap");
+    let transport = Arc::new(SinglePassProbe {
+        sim,
+        active: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        source_dropped: None,
+        finish: Mutex::new(Vec::new()),
+    });
+    let client = Client::new(
+        "id",
+        "key",
+        ClientOptions::new()
+            .with_transport(transport.clone())
+            .with_api_base("http://b2sim.invalid")
+            .with_danger_accept_any_host(),
+    )
+    .await
+    .unwrap();
+    let result = client
+        .files()
+        .upload(
+            &bucket,
+            "known-single-pass",
+            KnownSinglePass(Bytes::from(vec![3; 10_000_001])),
+            UploadOptions::default()
+                .with_part_size(5_000_000)
+                .with_concurrency(2)
+                .with_resume(false),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.content_length, 10_000_001);
+    assert_eq!(transport.peak.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test(start_paused = true)]
@@ -760,7 +813,7 @@ async fn blocked_parts_apply_backpressure_to_known_and_unknown_sources() {
             active: AtomicUsize::new(0),
             started: tokio::sync::Notify::new(),
             active_at_cancel: Mutex::new(Vec::new()),
-            start_after: 1,
+            start_after: if known { 2 } else { 1 },
         });
         let client = Client::new(
             "id",
@@ -802,11 +855,7 @@ async fn blocked_parts_apply_backpressure_to_known_and_unknown_sources() {
                 .is_err(),
             "source read beyond the configured in-flight parts (known={known})"
         );
-        assert_eq!(
-            reads.load(Ordering::SeqCst),
-            if known { 1 } else { 2 },
-            "known={known}"
-        );
+        assert_eq!(reads.load(Ordering::SeqCst), 2, "known={known}");
         task.abort();
         assert!(task.await.unwrap_err().is_cancelled());
         tokio::time::timeout(std::time::Duration::from_secs(3), async {
