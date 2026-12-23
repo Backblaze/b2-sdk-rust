@@ -77,8 +77,10 @@ impl std::ops::Deref for UploadResult {
 /// Known-length single-pass multipart sources retry buffered parts without reopening and use
 /// trailing-hex SHA-1 on every attempt. A real finish digest can verify the streamed bytes
 /// even when the SDK starts the upload without a whole-file SHA-1.
-/// Single-pass uploads retain one part buffer at a time, regardless of configured part
-/// concurrency. Oversized single-pass chunks that cross a part boundary spill to a temporary file.
+/// Known-length single-pass uploads retain one part buffer at a time, regardless of configured
+/// part concurrency. Unknown-length single-pass uploads buffer up to `concurrency` part slabs
+/// in flight, bounding part buffers at `concurrency × part_size`. Oversized single-pass chunks
+/// that cross a part boundary spill to a temporary file.
 /// Replayable uploads can keep the configured number of parts in flight without part buffers.
 pub trait UploadBody: Send + Sync {
     /// Exact byte length, or `None` for an unknown-length source.
@@ -92,7 +94,7 @@ pub trait UploadBody: Send + Sync {
     /// Open a stream; open and read failures are returned to the caller.
     fn open(&self) -> BoxFuture<'_, Result<RequestBody, std::io::Error>>;
     /// Return an owned source that can open the same bytes for every part attempt.
-    /// Single-pass sources use the default and keep one buffered part instead.
+    /// Single-pass sources use the default; their buffering bounds are described above.
     fn reopen(&self) -> Option<Arc<dyn UploadBody>> {
         None
     }
