@@ -235,7 +235,7 @@ impl HttpTransport for SinglePassProbe {
 }
 
 #[tokio::test(start_paused = true)]
-async fn single_pass_keeps_only_one_part_in_flight() {
+async fn single_pass_respects_requested_concurrency() {
     let sim = Simulator::new();
     let bucket = sim.seed("single-pass-memory-bound");
     let transport = Arc::new(SinglePassProbe {
@@ -270,7 +270,7 @@ async fn single_pass_keeps_only_one_part_in_flight() {
         )
         .await
         .unwrap();
-    assert_eq!(transport.peak.load(Ordering::SeqCst), 1);
+    assert_eq!(transport.peak.load(Ordering::SeqCst), 3);
 }
 
 struct DropOwner {
@@ -345,7 +345,7 @@ async fn oversized_single_pass_chunk_spills_before_first_part() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn unknown_length_stream_uploads_parts_sequentially() {
+async fn unknown_length_stream_uploads_parts_concurrently() {
     let sim = Simulator::new();
     let bucket = sim.seed("unknown-concurrent-overlap");
     let transport = Arc::new(SinglePassProbe {
@@ -385,7 +385,7 @@ async fn unknown_length_stream_uploads_parts_sequentially() {
         result.whole_file_verification(),
         backblaze::UploadVerification::Unavailable
     );
-    assert_eq!(transport.peak.load(Ordering::SeqCst), 1);
+    assert_eq!(transport.peak.load(Ordering::SeqCst), 2);
     assert_eq!(
         transport.finish.lock().unwrap()[0]["partSha1Array"],
         serde_json::json!([

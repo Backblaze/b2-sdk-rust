@@ -1669,12 +1669,17 @@ impl FilesClient {
             tasks: Some(tokio::task::JoinSet::new()),
             cleanup_tracker: options.cleanup_tracker.clone(),
         };
-        // A single-pass source keeps the current part for retry, so never read ahead
-        // into another part while it is in flight.
-        let concurrency = 1;
+        // Each in-flight part owns a buffered slab for retry. The scheduler
+        // acquires a permit before reading the next slab.
+        let concurrency = options.concurrency;
         let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
         let tasks = guard.tasks.as_mut().expect("multipart task set exists");
         let mut result = async {
+            let mut permit = semaphore
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| Error::stream_io("multipart scheduler stopped"))?;
             let mut hashes = Vec::new();
             let mut whole_hash = Sha1::new();
             let mut total = 0u64;
@@ -1691,11 +1696,6 @@ impl FilesClient {
                 while tasks.len() >= concurrency {
                     check_part_task(tasks.join_next().await.expect("task set is nonempty"))?;
                 }
-                let permit = semaphore
-                    .clone()
-                    .acquire_owned()
-                    .await
-                    .map_err(|_| Error::stream_io("multipart scheduler stopped"))?;
                 whole_hash.update(&current);
                 let digest = Sha1Digest(Sha1::digest(&current).into()).to_string();
                 let number = hashes.len() as u32 + 1;
@@ -1726,6 +1726,11 @@ impl FilesClient {
                 while tasks.len() >= concurrency {
                     check_part_task(tasks.join_next().await.expect("task set is nonempty"))?;
                 }
+                permit = semaphore
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| Error::stream_io("multipart scheduler stopped"))?;
                 let (next, eof) =
                     read_slab_active(&mut stream, &mut reader, part_size, tasks).await?;
                 if next.is_empty() && eof {
