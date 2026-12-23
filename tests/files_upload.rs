@@ -3139,6 +3139,24 @@ fn single_pass_multipart_docs_explain_retry_and_memory_contract() {
     assert!(!spec.contains("No parallel uploads"));
 }
 
+#[test]
+fn upload_body_docs_distinguish_single_pass_memory_bounds() {
+    let source = include_str!("../src/files/upload.rs");
+    let docs = source
+        .split("pub trait UploadBody")
+        .next()
+        .unwrap()
+        .rsplit("/// A source that can open")
+        .next()
+        .unwrap();
+    assert!(docs.contains("Known-length single-pass uploads retain one part buffer"));
+    assert!(
+        docs.contains("Unknown-length single-pass uploads buffer up to `concurrency` part slabs")
+    );
+    assert!(docs.contains("`concurrency × part_size`"));
+    assert!(!docs.contains("Single-pass uploads retain one part buffer at a time"));
+}
+
 #[cfg(feature = "simulator")]
 #[tokio::test]
 async fn replayable_multipart_hashes_before_start_and_reports_verified() {
