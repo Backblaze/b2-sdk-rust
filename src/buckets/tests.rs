@@ -410,3 +410,125 @@ async fn bucket_crud_r10_master_key_sends_one_unfiltered_request() {
     assert_eq!(calls(&m).len(), 1);
     assert!(calls(&m)[0].1.get("bucketId").is_none());
 }
+
+// Compare captured bodies with the b2_create_bucket and b2_update_bucket request tables.
+// These tests characterize SDK output; they do not show that B2 accepts the bodies.
+#[tokio::test]
+async fn create_request_json() {
+    let (b, m) = setup(MASTER, &[(200, EMPTY_LIST), (200, CREATE)]).await;
+    b.create("example-bucket", BucketCreate::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        calls(&m)[1],
+        (
+            "b2_create_bucket".into(),
+            json!({
+                "accountId": "0123456789ab", "bucketName": "example-bucket", "bucketType": "allPrivate"
+            })
+        )
+    );
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn create_settings_request_json() {
+    let (b, m) = setup(MASTER, &[(200, EMPTY_LIST), (200, CREATE)]).await;
+    let mut attrs = BucketCreate::default();
+    attrs.file_lock_enabled = Some(false);
+    attrs.cors_rules = Some(vec![]);
+    attrs.lifecycle_rules = Some(vec![]);
+    b.create("example-bucket", attrs).await.unwrap();
+    assert_eq!(
+        calls(&m)[1],
+        (
+            "b2_create_bucket".into(),
+            json!({
+                "accountId": "0123456789ab", "bucketName": "example-bucket", "bucketType": "allPrivate",
+                "corsRules": [], "lifecycleRules": []
+            })
+        )
+    );
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn update_settings_request_json() {
+    use default_lock::{DefaultRetention, RetentionPeriod, RetentionUpdate};
+
+    let (b, m) = setup(MASTER, &[(200, CREATE), (200, CREATE), (200, CREATE)]).await;
+    let mut keep = BucketUpdate::default();
+    keep.file_lock_enabled = Some(false);
+    keep.cors_rules = Some(vec![]);
+    keep.lifecycle_rules = Some(vec![]);
+    b.update(&id(), keep).await.unwrap();
+
+    let mut set = BucketUpdate::default();
+    set.lifecycle_rules = Some(vec![json!({
+        "fileNamePrefix": "backup/", "daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": null
+    })]);
+    set.default_retention = RetentionUpdate::Set(
+        DefaultRetention::new(
+            crate::types::RetentionMode::Governance,
+            RetentionPeriod::Days(7),
+        )
+        .unwrap(),
+    );
+    set.if_revision_is = Some(4);
+    set.replication_configuration = Some(json!({
+        "asReplicationSource": {
+            "sourceApplicationKeyId": "source-key",
+            "replicationRules": [{
+                "replicationRuleName": "backup", "destinationBucketId": "destination",
+                "fileNamePrefix": "", "includeExistingFiles": false, "isEnabled": true, "priority": 128
+            }]
+        },
+        "asReplicationDestination": {"sourceToDestinationKeyMapping": {"source-key": "destination-key"}}
+    }));
+    b.update(&id(), set).await.unwrap();
+
+    let mut clear = BucketUpdate::default();
+    clear.default_retention = RetentionUpdate::Clear;
+    b.update(&id(), clear).await.unwrap();
+
+    assert_eq!(
+        calls(&m),
+        [
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "corsRules": [], "lifecycleRules": []
+                })
+            ),
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "ifRevisionIs": 4,
+                    "lifecycleRules": [{
+                        "fileNamePrefix": "backup/", "daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": null
+                    }],
+                    "defaultRetention": {"mode": "governance", "period": {"unit": "days", "duration": 7}},
+                    "replicationConfiguration": {
+                        "asReplicationSource": {
+                            "sourceApplicationKeyId": "source-key",
+                            "replicationRules": [{
+                                "replicationRuleName": "backup", "destinationBucketId": "destination",
+                                "fileNamePrefix": "", "includeExistingFiles": false, "isEnabled": true, "priority": 128
+                            }]
+                        },
+                        "asReplicationDestination": {"sourceToDestinationKeyMapping": {"source-key": "destination-key"}}
+                    }
+                })
+            ),
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "defaultRetention": {"mode": null}
+                })
+            ),
+        ]
+    );
+}
