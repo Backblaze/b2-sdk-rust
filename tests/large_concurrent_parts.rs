@@ -206,6 +206,12 @@ struct SinglePassProbe {
     finish: Mutex<Vec<serde_json::Value>>,
 }
 impl HttpTransport for SinglePassProbe {
+    fn execute_stream(
+        &self,
+        request: Request<Bytes>,
+    ) -> BoxFuture<'_, Result<Response<backblaze::transport::ResponseBody>, TransportError>> {
+        self.sim.execute_stream(request)
+    }
     fn execute(
         &self,
         request: Request<Bytes>,
@@ -270,12 +276,15 @@ async fn known_length_single_pass_parts_overlap() {
     )
     .await
     .unwrap();
+    let mut input = vec![1; 5_000_000];
+    input.extend(vec![2; 5_000_000]);
+    input.push(3);
     let result = client
         .files()
         .upload(
             &bucket,
             "known-single-pass",
-            KnownSinglePass(Bytes::from(vec![3; 10_000_001])),
+            KnownSinglePass(Bytes::copy_from_slice(&input)),
             UploadOptions::default()
                 .with_part_size(5_000_000)
                 .with_concurrency(2)
@@ -285,6 +294,28 @@ async fn known_length_single_pass_parts_overlap() {
         .unwrap();
     assert_eq!(result.content_length, 10_000_001);
     assert_eq!(transport.peak.load(Ordering::SeqCst), 2);
+    assert_eq!(
+        transport.finish.lock().unwrap()[0]["partSha1Array"],
+        serde_json::json!([
+            "3156039fd71e182ec1edcddda5c0071339cc4d5e",
+            "fd757460e7fe15a783d8d772e9bfe26d6fd9d5f7",
+            "9842926af7ca0a8cca12604f945414f07b01e13d"
+        ])
+    );
+    let mut reader = client
+        .files()
+        .download_by_id(
+            &result.file_id,
+            backblaze::files::download::DownloadOptions::default(),
+        )
+        .await
+        .unwrap();
+    use futures_util::StreamExt as _;
+    let mut actual = Vec::new();
+    while let Some(chunk) = reader.next().await {
+        actual.extend_from_slice(&chunk.unwrap());
+    }
+    assert_eq!(actual, input);
 }
 
 #[tokio::test(start_paused = true)]
