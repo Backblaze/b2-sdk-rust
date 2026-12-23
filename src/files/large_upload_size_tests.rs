@@ -740,13 +740,13 @@ mod request_body_characterization {
                     include_str!("../transport/fixtures/authorize_account_master.json")
                 }
                 "b2_start_large_file" => {
-                    include_str!("../../tests/fixtures/synthetic/compose/start.json")
+                    r#"{"accountId":"0123456789ab","action":"start","bucketId":"4a48fe8875c6214145260818","contentLength":0,"contentSha1":"none","contentType":"application/octet-stream","fileId":"fixture-large","fileInfo":{},"fileName":"output","uploadTimestamp":1761955200000}"#
                 }
                 "b2_finish_large_file" => {
-                    include_str!("../../tests/fixtures/synthetic/compose/finish.json")
+                    r#"{"accountId":"0123456789ab","action":"upload","bucketId":"4a48fe8875c6214145260818","contentLength":5000003,"contentSha1":"none","contentType":"application/octet-stream","fileId":"fixture-large","fileInfo":{},"fileName":"output","uploadTimestamp":1761955200000}"#
                 }
                 "b2_cancel_large_file" => {
-                    include_str!("../../tests/fixtures/synthetic/compose/cancel.json")
+                    r#"{"accountId":"0123456789ab","bucketId":"4a48fe8875c6214145260818","fileId":"fixture-large","fileName":"output"}"#
                 }
                 "b2_list_parts" => r#"{"parts":[],"nextPartNumber":null}"#,
                 "b2_list_unfinished_large_files" if previous == 0 => {
