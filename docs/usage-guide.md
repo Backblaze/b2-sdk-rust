@@ -751,7 +751,17 @@ fn client_options() -> backblaze::ClientOptions {
 
 ### Troubleshoot with verbose logging
 
-The crate does not provide a verbose logging control. Instrument application-level operation outcomes without exposing credentials, authorized URLs, customer keys, or raw untrusted server messages.
+Enable the default `logging` feature and add `tracing-subscriber = { version = "0.3", features = ["env-filter"] }` to your application. Set `RUST_LOG=backblaze=debug`, then install a subscriber before any SDK call:
+
+```rust
+use tracing_subscriber::EnvFilter;
+
+tracing_subscriber::fmt()
+    .with_env_filter(EnvFilter::from_default_env())
+    .init();
+```
+
+For `default-features = false`, explicitly enable `logging`. The SDK emits structured request and retry events without credentials, authorization headers, SSE-C keys, or request/response bodies. The application controls filtering and output through its subscriber.
 
 ## Handle errors
 

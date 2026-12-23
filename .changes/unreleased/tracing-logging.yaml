@@ -1,0 +1,2 @@
+kind: Added
+body: "Add tracing instrumentation (RUST_LOG=backblaze=debug) for requests, retries and failures, behind a default-on logging feature. Redaction is allowlist-based: only operational fields (bucket/file names, sizes, status codes, retry counts) are logged; credentials and SSE-C keys are never logged."

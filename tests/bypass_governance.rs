@@ -177,26 +177,16 @@ async fn bypass_retry_keeps_flag() {
 }
 
 #[test]
-fn governance_audit_contract_is_explicit_and_has_no_logging_dependency() {
+fn governance_audit_contract_is_explicit_without_bypass_event() {
     let spec = include_str!("../docs/product-specs/features/lock-bypass-governance/spec.md");
-    assert!(spec.contains("The SDK emits no log output"));
+    assert!(spec.contains("The SDK emits no dedicated audit event"));
     assert!(spec.contains("the application owns audit logging"));
     assert!(!spec.contains("Bypass requests MUST be logged at `debug`"));
     let public_docs = include_str!("../src/files/delete.rs");
     assert!(public_docs.contains("The SDK emits no"));
     assert!(public_docs.contains("applications are responsible for recording bypass requests"));
-    let manifest = include_str!("../Cargo.toml");
-    let direct_dependencies = manifest
-        .split("[dependencies]")
-        .nth(1)
-        .unwrap()
-        .split("[target.")
-        .next()
-        .unwrap();
-    assert!(
-        !direct_dependencies
-            .lines()
-            .any(|line| line.trim_start().starts_with("log =")
-                || line.trim_start().starts_with("tracing ="))
-    );
+    assert!(!public_docs.contains("tracing::"));
+    assert!(!public_docs.contains("crate::log::"));
+    let log_fields = include_str!("../src/log.rs");
+    assert!(!log_fields.contains("bypassGovernance"));
 }

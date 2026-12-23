@@ -898,6 +898,13 @@ impl FilesClient {
         body: B,
         mut options: UploadOptions,
     ) -> Result<UploadResult, Error> {
+        #[cfg(feature = "logging")]
+        crate::log::CallLog {
+            bucket_id: Some(bucket.as_str()),
+            file_name: Some(name),
+            ..Default::default()
+        }
+        .debug();
         let total = body.len();
         let mut guard =
             crate::progress::ProgressGuard::optional(options.progress_callback.take(), total)?;
