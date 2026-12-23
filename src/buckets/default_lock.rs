@@ -4,7 +4,7 @@
 //! or removed; a mistaken default can make subsequently uploaded versions undeletable for its
 //! full duration. Setting retention needs `writeBucketRetentions`; reading it needs
 //! `readBucketRetentions`. B2 enforces its upper duration limits. Clearing the default uses
-//! `{"mode":null}`; its live behavior needs confirmation before release (issue #49).
+//! `{"mode":null}`, which clears the default while Object Lock remains enabled.
 //!
 //! ```
 //! use backblaze::buckets::{BucketCreate, BucketUpdate};
@@ -79,7 +79,7 @@ pub enum RetentionUpdate {
     Keep,
     /// Replace the default retention.
     Set(DefaultRetention),
-    /// Clear the default. Its wire form requires live confirmation before release (issue #49).
+    /// Clear the default with `{"mode":null}` while keeping Object Lock enabled.
     Clear,
 }
 impl RetentionUpdate {
@@ -139,22 +139,14 @@ impl crate::buckets::Bucket {
             .get("isFileLockEnabled")
             .and_then(serde_json::Value::as_bool)
             .ok_or_else(|| Error::serialization("invalid Object Lock response"))?;
-        let default = value.get("defaultRetention");
-        let has_mode = default
-            .and_then(|v| v.get("mode"))
-            .is_some_and(|v| !v.is_null());
-        let has_unit = default
-            .and_then(|v| v.get("period"))
-            .and_then(|v| v.get("unit"))
-            .is_some_and(|v| !v.is_null());
-        let default_retention = if has_mode && has_unit {
-            Some(
-                serde_json::from_value(default.cloned().expect("present default"))
-                    .map_err(|_| Error::serialization("invalid default retention response"))?,
-            )
-        } else {
-            None
-        };
+        let default_retention = value
+            .get("defaultRetention")
+            .filter(|v| !v["mode"].is_null() && !v["period"]["unit"].is_null())
+            .map(|v| {
+                DefaultRetention::deserialize(v)
+                    .map_err(|_| Error::serialization("invalid default retention response"))
+            })
+            .transpose()?;
         Ok(FileLockRead::Visible(FileLockConfiguration {
             is_file_lock_enabled: enabled,
             default_retention,
@@ -178,18 +170,13 @@ impl crate::buckets::BucketsClient {
             )
         };
         let bucket = self
-            .list(&crate::buckets::BucketFilter {
-                bucket_id: Some(id.clone()),
-                ..Default::default()
-            })
+            .find_by_id(id)
             .await
             .map_err(|error| unreadable().with_source(Box::new(error)))?
-            .into_iter()
-            .find(|bucket| &bucket.bucket_id == id)
             .ok_or_else(unreadable)?;
         match bucket
             .typed_file_lock_configuration()
-            .map_err(|_| unreadable())?
+            .map_err(|error| unreadable().with_source(Box::new(error)))?
         {
             FileLockRead::Visible(config) if config.is_file_lock_enabled => {
                 update.file_lock_enabled = None

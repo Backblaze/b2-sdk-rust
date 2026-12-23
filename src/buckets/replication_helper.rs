@@ -13,7 +13,7 @@ use crate::buckets::replication::{
     ReplicationConfiguration, ReplicationDestination, ReplicationRead, ReplicationRule,
     ReplicationSource,
 };
-use crate::buckets::{Bucket, BucketFilter, BucketUpdate, BucketsClient};
+use crate::buckets::{Bucket, BucketUpdate, BucketsClient};
 use crate::error::{Error, ErrorKind};
 use crate::types::BucketId;
 use sha1::{Digest, Sha1};
@@ -42,26 +42,17 @@ pub struct ReplicationSetup {
     pub destination: ReplicationConfiguration,
 }
 async fn read(client: &BucketsClient, id: &BucketId) -> Result<Bucket, Error> {
+    let unreadable = || {
+        Error::new(
+            ErrorKind::ReplicationUnreadable,
+            "cannot read bucket replication settings",
+        )
+    };
     client
-        .list(&BucketFilter {
-            bucket_id: Some(id.clone()),
-            ..Default::default()
-        })
+        .find_by_id(id)
         .await
-        .map_err(|_| {
-            Error::new(
-                ErrorKind::ReplicationUnreadable,
-                "cannot read bucket replication settings",
-            )
-        })?
-        .into_iter()
-        .find(|bucket| &bucket.bucket_id == id)
-        .ok_or_else(|| {
-            Error::new(
-                ErrorKind::ReplicationUnreadable,
-                "cannot read bucket replication settings",
-            )
-        })
+        .map_err(|error| unreadable().with_source(Box::new(error)))?
+        .ok_or_else(unreadable)
 }
 fn config(bucket: &Bucket) -> Result<ReplicationConfiguration, Error> {
     match bucket.typed_replication_configuration()? {

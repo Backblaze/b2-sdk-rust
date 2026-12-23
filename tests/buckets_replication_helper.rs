@@ -895,3 +895,48 @@ async fn non_object_replication_sides_return_serialization_errors() {
         );
     }
 }
+
+#[tokio::test]
+async fn failed_replication_reads_preserve_service_cause() {
+    use backblaze::buckets::replication_helper::replication_status;
+    use std::error::Error as _;
+    let (client, capture) = setup().await;
+    let source = capture.simulator.seed("cause-source");
+    let destination = capture.simulator.seed("cause-destination");
+    *capture.fail_read.lock().unwrap() = Some(source.as_str().to_owned());
+    let errors = [
+        replication_status(&client.buckets(), &source)
+            .await
+            .unwrap_err(),
+        setup_replication(
+            &client.buckets(),
+            &source,
+            &client.buckets(),
+            &destination,
+            "source-key",
+            "destination-key",
+            ReplicationOptions::default(),
+        )
+        .await
+        .unwrap_err(),
+    ];
+    for error in errors {
+        assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationUnreadable);
+        let cause = error
+            .source()
+            .and_then(|e| e.downcast_ref::<backblaze::Error>())
+            .expect("service cause retained");
+        assert_eq!(
+            (cause.status(), cause.b2_code()),
+            (Some(403), Some("access_denied"))
+        );
+    }
+    assert!(
+        capture
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(path, _)| !path.ends_with("b2_update_bucket"))
+    );
+}
