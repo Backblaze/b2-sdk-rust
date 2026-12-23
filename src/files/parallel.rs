@@ -16,7 +16,9 @@ use crate::client::Client;
 use crate::encryption::SseCustomerKey;
 use crate::error::Error;
 use crate::files::FilesClient;
-use crate::files::download::{DownloadMetadata, DownloadOptions, Verification};
+use crate::files::download::{
+    DOWNLOAD_ATTEMPT_BUDGET, DownloadMetadata, DownloadOptions, Verification,
+};
 use crate::types::{BucketName, FileId};
 use bytes::{Bytes, BytesMut};
 use futures_util::stream::FuturesUnordered;
@@ -353,7 +355,7 @@ async fn fetch_pinned_chunk(
     mut attempts: u32,
 ) -> Result<(Bytes, Option<String>), Error> {
     loop {
-        if attempts >= 20 {
+        if attempts >= DOWNLOAD_ATTEMPT_BUDGET {
             return Err(Error::stream_io("parallel download retry budget exhausted"));
         }
         if attempts > 0 {
@@ -362,7 +364,7 @@ async fn fetch_pinned_chunk(
         let mut options = DownloadOptions::default()
             .with_range(start as i64, (end - start + 1) as i64)
             .without_resume()
-            .attempt_budget(20 - attempts);
+            .attempt_budget(DOWNLOAD_ATTEMPT_BUDGET - attempts);
         if let Some(key) = key.clone() {
             options = options.with_sse_customer_key(key);
         }
@@ -392,7 +394,7 @@ async fn fetch_pinned_chunk(
                     crate::ErrorKind::Transport
                         | crate::ErrorKind::Timeout
                         | crate::ErrorKind::StreamIo
-                ) && attempts < 20 =>
+                ) && attempts < DOWNLOAD_ATTEMPT_BUDGET =>
             {
                 continue;
             }
@@ -548,7 +550,7 @@ impl FilesClient {
                     Ok(bytes) => (bytes, None),
                     Err(error)
                         if total > 0
-                            && attempts < 20
+                            && attempts < DOWNLOAD_ATTEMPT_BUDGET
                             && matches!(
                                 error.kind(),
                                 crate::ErrorKind::Transport
