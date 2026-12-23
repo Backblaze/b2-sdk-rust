@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-server-side-copy/intent.md
 From: [intent](intent.md) (Felipe Fumero). Status: ready for review.
 Covers capability: `files.server_side_copy`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: default copy kept source bytes and metadata, explicit replacement
 handled new and empty metadata, and an inclusive range copied the exact first byte. The isolated

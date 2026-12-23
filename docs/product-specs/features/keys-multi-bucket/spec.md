@@ -12,7 +12,7 @@ implements: docs/product-specs/features/keys-multi-bucket/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `keys.multi_bucket`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: create/list preserved both bucket IDs and the prefix. Duplicate IDs
 were rejected locally during the live-mode run. Exact endpoint and request-shape assertions remain

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-download-content/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `files.download_content`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: bytes, checksum, metadata, ranges and missing-name handling.
 Exact-length corrupt-stream errors and midstream retry remain offline coverage.

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-cors/intent.md
 From: [intent](../../../product-specs/features/bucket-cors/intent.md) (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.cors`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: create/read, two-rule replacement, keep/clear and max age zero. The
 live-mode run also passed local invalid-rule checks, including duplicates. Exact no-request proof

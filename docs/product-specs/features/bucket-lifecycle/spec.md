@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-lifecycle/intent.md
 From: [intent](../../../product-specs/features/bucket-lifecycle/intent.md) (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.lifecycle`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: rule intervals and create/read/keep/replace/clear. Local invalid-rule
 checks ran in live mode. Lifecycle execution was outside the checks.

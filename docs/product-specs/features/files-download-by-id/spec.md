@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-download-by-id/intent.md
 From: [intent](intent.md) (Felipe Fumero). Status: ready for review.
 Covers capability: `files.download_by_id`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: exact-version reads, ranges and missing-ID handling. The no-key SSE-C
 error shape in R6 remains unverified live.

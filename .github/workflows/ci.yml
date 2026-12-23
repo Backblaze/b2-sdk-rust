@@ -30,6 +30,13 @@ jobs:
       - run: rustup show
       - name: Focused FileStore concurrency regression
         run: cargo test --locked --all-features --test client_auth_persistence separate_store_instances_never_write_torn_documents -- --exact
+      - name: Test without default features
+        run: cargo test --locked --no-default-features --features reqwest-backend --all-targets
+      - name: Default-feature upload and download
+        shell: bash
+        run: |
+          cargo test --locked --test default_features -- --list | grep -F 'default_features_upload_and_download: test'
+          cargo test --locked --test default_features
       - name: Run doctests with all features
         run: cargo test --locked --doc --all-features
       - if: ${{ runner.os != 'Windows' }}

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-default-lock/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `lock.bucket_default`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: explicit clear removed the default and left Object Lock enabled
 (#49). Setting governance days and compliance years passed live. Zero duration was rejected

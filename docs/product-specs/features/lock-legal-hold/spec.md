@@ -12,7 +12,7 @@ implements: docs/product-specs/features/lock-legal-hold/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `lock.legal_hold`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: set, read and release. Deleting a held version without bypass
 returned HTTP 401 `access_denied`. The unreadable-hold variant remains unverified live.

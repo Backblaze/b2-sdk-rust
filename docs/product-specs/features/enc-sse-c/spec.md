@@ -12,7 +12,7 @@ implements: docs/product-specs/features/enc-sse-c/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `enc.sse_c`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: upload/download and the re-key case with a destination ID (R13). The
 key-ID validation rules, redaction, and resume rejection paths remain offline coverage.

@@ -22,6 +22,7 @@ clippy:
 	cargo clippy --all-targets --all-features -- -D warnings
 
 test:
+	cargo test --no-default-features --features reqwest-backend --all-targets
 	cargo test --all-targets
 	cargo test --all-targets --all-features
 

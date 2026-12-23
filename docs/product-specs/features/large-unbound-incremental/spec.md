@@ -12,7 +12,7 @@ implements: docs/product-specs/features/large-unbound-incremental/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `large.unbound_incremental`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: a source of unknown length round-tripped without a whole-file SHA-1
 and reported verification unavailable. Explicit bounds and upload-URL renewal remain offline

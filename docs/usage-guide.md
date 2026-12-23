@@ -2,7 +2,7 @@
 
 This guide describes [backblaze 0.1.2](https://crates.io/crates/backblaze/0.1.2).
 
-> **Note:** File operations, keys, sync, URLs, encryption, notifications and advanced bucket settings are preview and require the off-by-default `unstable-data-plane` feature. Client, basic bucket operations and the default HTTP backend are available without it.
+> **Note:** File operations, keys, sync, URLs, encryption, notifications and advanced bucket settings are enabled by default. When disabling default features, enable `unstable-data-plane` explicitly to use them.
 
 The Backblaze B2 Rust SDK uses the B2 Native API. Create an asynchronous `Client` with an application key ID, application key and `ClientOptions`; the constructor authorizes or restores a session, and the client shares that session across its service clients. Operations return `Result`, and transfers run on Tokio. The SDK is maintained in [Backblaze/b2-sdk-rust](https://github.com/Backblaze/b2-sdk-rust).
 
@@ -20,13 +20,13 @@ Use a private bucket dedicated to experiments and a scoped application key. Crea
 
 ## Install the SDK
 
-Install with `cargo add backblaze --features unstable-data-plane`. For a reproducible application dependency, pin `backblaze = { version = "=0.1.2", features = ["unstable-data-plane"] }`. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
+Install with `cargo add backblaze`. For a reproducible application dependency, pin `backblaze = { version = "=0.1.2" }`. Add Tokio with runtime, macros and I/O support, and add `bytes` when using `Bytes` directly.
 
 | Feature | Availability | Purpose |
 | --- | --- | --- |
 | `reqwest-backend` | Default | HTTP transport based on reqwest. |
-| `unstable-data-plane` | Opt in | Preview file operations and associated APIs. |
-| `simulator` | Opt in | In-process transport for offline tests; enable the preview feature too for file operations. |
+| `unstable-data-plane` | Default | File operations and associated APIs. |
+| `simulator` | Opt in | In-process transport for offline tests; enable the data-plane feature too if defaults are disabled. |
 
 The default `reqwest-backend` feature supplies HTTP transport. See [Cargo.toml](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/Cargo.toml) for feature definitions.
 
@@ -34,7 +34,7 @@ For an application using these examples, enable Tokio’s `macros`, `rt-multi-th
 
 ## Make your first transfer
 
-The complete [first-transfer example](../examples/usage_first_transfer.rs) looks up the bucket, uploads unique content, downloads the returned version by ID and deletes that version. Run it from the SDK checkout with `cargo run --example usage_first_transfer --features unstable-data-plane`.
+The complete [first-transfer example](../examples/usage_first_transfer.rs) looks up the bucket, uploads unique content, downloads the returned version by ID and deletes that version. Run it from the SDK checkout with `cargo run --example usage_first_transfer`.
 
 This performs real B2 operations. The example attempts deletion after a successful upload even if download fails. If cleanup fails, inspect the bucket for the version. Check the read result and `DownloadReader::verification()`; whole-file verification can be unavailable. A failed multipart upload can also leave an unfinished upload.
 
@@ -101,13 +101,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ```
 
-Each subsequent Rust block is a function extracted from [usage_workflows.rs](../examples/usage_workflows.rs). Supply a client and IDs from your application; functions are examples, not automatic setup or cleanup. They may create or modify real resources when called. The companion file compiles with `--features unstable-data-plane`.
+Each subsequent Rust block is a function extracted from [usage_workflows.rs](../examples/usage_workflows.rs). Supply a client and IDs from your application; functions are examples, not automatic setup or cleanup. They may create or modify real resources when called. The companion file compiles with default features.
 
 ## Work with buckets
 
 `client.buckets()` returns a `BucketsClient`. Use `get`, `list`, `create`, `update`, and `delete` with the types in [buckets](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/mod.rs). Creation first looks for the name and returns an existing bucket without applying creation attributes. Inspect `CreatedBucket.existed`. With `BucketUpdate`, supply only settings you intend to change.
 
-A bucket name identifies the bucket to people; operations such as uploads take its `BucketId`. Listing is constrained by the authorization granted to the key. When updating configuration, choose only the fields you mean to change and consider revision-based concurrency when another actor might update the bucket.
+A bucket name identifies the bucket to people; operations such as uploads take its `BucketId`. Listing is constrained by the authorization granted to the key. When updating configuration, choose only the fields you mean to change and consider revision-based concurrency when another actor might update the bucket. Invalid CORS, lifecycle, replication, or default-retention settings now fail before an HTTP request with `ErrorKind::InvalidConfig` and no status; callers matching the former server `ErrorKind::Api`/HTTP 400 response should handle the local error.
 
 ```rust
 use backblaze::{Client, Error};
@@ -436,7 +436,7 @@ The capabilities on a returned `Key` describe that key. They are not a universal
 
 ## Configure bucket replication
 
-Preview bucket APIs include typed replication configuration, rules, source and destination types. `setup_replication` and `replication_status` provide a higher-level setup and inspection path. Suitable source and destination permissions are required. Successful configuration does not by itself prove object delivery. [Replication types](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/replication.rs) · [Helpers](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/replication_helper.rs)
+Bucket APIs include typed replication configuration, rules, source and destination types. `setup_replication` and `replication_status` provide a higher-level setup and inspection path. Suitable source and destination permissions are required. Successful configuration does not by itself prove object delivery. [Replication types](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/replication.rs) · [Helpers](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/replication_helper.rs)
 
 Replication configuration identifies source and destination rules and may require administrative capabilities on both sides. Inspect existing settings before updating them, especially if more than one process manages rules. A successful setup reports configuration, not proof that a particular file has arrived at the destination; verify delivery separately.
 
@@ -583,7 +583,7 @@ async fn copy_with_retention(
 
 ## Configure event notifications
 
-Bucket notification-rule methods read and replace rules. `update_rules` offers a read/modify/write helper; review concurrency behavior before using multiple writers. The preview `notifications::verify_and_parse` verifies a webhook signature over the exact raw request body before parsing. The signature header is `X-Bz-Event-Notification-Signature` and holds `v1=` followed by 64 hexadecimal characters: the HMAC-SHA256 of the raw body, keyed with the bytes of the rule's signing secret. Any other form, a wrong digest or a body over 1 MiB is rejected (`WebhookError::InvalidSignature` or `BodyTooLarge`). Limit the input body and keep the signing secret private. Parsing alone does not authenticate an event. [Bucket rules](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/notifications.rs) · [Webhook verification](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/notifications.rs)
+Bucket notification-rule methods read and replace rules. `update_rules` offers a read/modify/write helper; review concurrency behavior before using multiple writers. The `notifications::verify_and_parse` verifies a webhook signature over the exact raw request body before parsing. The signature header is `X-Bz-Event-Notification-Signature` and holds `v1=` followed by 64 hexadecimal characters: the HMAC-SHA256 of the raw body, keyed with the bytes of the rule's signing secret. Any other form, a wrong digest or a body over 1 MiB is rejected (`WebhookError::InvalidSignature` or `BodyTooLarge`). Limit the input body and keep the signing secret private. Parsing alone does not authenticate an event. [Bucket rules](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/buckets/notifications.rs) · [Webhook verification](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/notifications.rs)
 
 Rules describe destination and event filtering. Replacing a rule set can overwrite concurrent changes, so coordinate writers and inspect the current configuration. Rule registration does not establish that an endpoint has received or processed an event.
 
@@ -781,7 +781,7 @@ fn classify_error(error: &Error) {
 }
 ```
 
-`ErrorKind` is non-exhaustive: match the cases your application understands and keep a fallback. Its variants include `Api`, `Transport`, `Timeout`, `RefreshStalled`, `ChecksumMismatch`, `InvalidUrlHost`, `InvalidConfig`, `SessionStore`, `ReplicationUnreadable`, `ReplicationPartial`, `ObjectLockUnreadable`, `Serialization`, `StreamIo`, `NonReplayableUpload` (preview), `Unsupported`, `Cancelled`, and `PartialFailure`. API errors may carry an HTTP status and B2 code; local and transport errors may not. A key that lacks a capability, or acts outside its bucket or name prefix, receives 401 `unauthorized`, as does a wrong application key at authorization. `access_denied` comes from refusals such as Object Lock (401, with `is_lock_refusal()` true), a wrong SSE-C key (403) or a retention change that needs governance bypass (403). A 404 is classified as not found, as is 400 `file_not_present`; inspect both `status()` and `b2_code()` rather than treating every denial as missing. The SDK already retries eligible transient transport failures, throttling and server errors according to its retry policy, and handles authorization refresh; a final retryable error still needs operation-specific idempotency and outcome checks before an application retries. See the error example in [usage_workflows.rs](../examples/usage_workflows.rs). There is no `is_permission_denied` helper: treat 401 `unauthorized` as missing permission or bad credentials, check `is_lock_refusal()` before treating `access_denied` as a permission problem, and keep both separate from `is_not_found`. A complete match order is `is_retryable`, then `is_not_found`, then `is_lock_refusal`, then status 401 for missing permission, then the general `Api` arm. `is_retryable` is true for transport and timeout errors and for HTTP 408, 429, 500, 502, 503 and 504; a 401 is handled by the SDK's authorization refresh and is not reported as retryable. Check `is_retryable` before the general `ErrorKind::Api` arm, as in the example, or retryable API errors such as 429 and 503 will never reach it.
+`ErrorKind` is non-exhaustive: match the cases your application understands and keep a fallback. Its variants include `Api`, `Transport`, `Timeout`, `RefreshStalled`, `ChecksumMismatch`, `InvalidUrlHost`, `InvalidConfig`, `SessionStore`, `ReplicationUnreadable`, `ReplicationPartial`, `ObjectLockUnreadable`, `Serialization`, `StreamIo`, `NonReplayableUpload`, `Unsupported`, `Cancelled`, and `PartialFailure`. API errors may carry an HTTP status and B2 code; local and transport errors may not. A key that lacks a capability, or acts outside its bucket or name prefix, receives 401 `unauthorized`, as does a wrong application key at authorization. `access_denied` comes from refusals such as Object Lock (401, with `is_lock_refusal()` true), a wrong SSE-C key (403) or a retention change that needs governance bypass (403). A 404 is classified as not found, as is 400 `file_not_present`; inspect both `status()` and `b2_code()` rather than treating every denial as missing. The SDK already retries eligible transient transport failures, throttling and server errors according to its retry policy, and handles authorization refresh; a final retryable error still needs operation-specific idempotency and outcome checks before an application retries. See the error example in [usage_workflows.rs](../examples/usage_workflows.rs). There is no `is_permission_denied` helper: treat 401 `unauthorized` as missing permission or bad credentials, check `is_lock_refusal()` before treating `access_denied` as a permission problem, and keep both separate from `is_not_found`. A complete match order is `is_retryable`, then `is_not_found`, then `is_lock_refusal`, then status 401 for missing permission, then the general `Api` arm. `is_retryable` is true for transport and timeout errors and for HTTP 408, 429, 500, 502, 503 and 504; a 401 is handled by the SDK's authorization refresh and is not reported as retryable. Check `is_retryable` before the general `ErrorKind::Api` arm, as in the example, or retryable API errors such as 429 and 503 will never reach it.
 
 
 `Error::kind`, `status`, `b2_code`, `is_not_found`, `is_conflict`, `is_retryable` and `is_lock_refusal` provide structured information. A retryable classification is not permission to blindly repeat every operation: consider idempotency and unknown outcomes. Check `orphaned_file_id` when multipart cleanup reports an unfinished upload and pass the ID to [`FilesClient::cancel_large_file`](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/files/large_upload.rs). [Error API](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/src/error.rs)
@@ -845,7 +845,7 @@ The crate requires Rust **1.88** and uses Tokio and edition 2024. The [CI workfl
 
 | Platform | CI checks |
 | --- | --- |
-| Ubuntu | Default and all-feature tests; all-feature clippy and docs; no-default-feature preview clippy; Rust 1.88 all-feature check. |
+| Ubuntu | Default and all-feature tests; all-feature clippy and docs; no-default-feature tests and data-plane clippy; Rust 1.88 all-feature check. |
 | macOS | Default and all-feature tests; all-feature clippy and docs. |
 | Windows | Default and all-feature tests; all-feature clippy and docs. |
 
@@ -853,28 +853,28 @@ Directory sync supports Linux, macOS and Windows; other platforms return an unsu
 
 ## Upgrading and breaking changes
 
-The SDK is pre-1.0 and the `unstable-data-plane` feature marks preview APIs. Pin an exact revision or release, review the [changelog](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/CHANGELOG.md), and compile and run your tests before upgrading. Revisit retry, data protection and permissions assumptions when changing revisions; API compatibility alone does not verify live service behavior.
+The SDK is pre-1.0 and enables the data plane by default. Pin an exact revision or release, review the [changelog](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/CHANGELOG.md), and compile and run your tests before upgrading. Revisit retry, data protection and permissions assumptions when changing revisions; API compatibility alone does not verify live service behavior.
 
 ## Capabilities reference
 
-These 17 areas cover the public surface described here. Preview means `unstable-data-plane`; examples refer to the sections above or [usage_workflows.rs](../examples/usage_workflows.rs). API details are pinned to [v0.1.2 source](https://github.com/Backblaze/b2-sdk-rust/tree/v0.1.2/src).
+These 17 areas cover the public surface described here. Data-plane APIs use the default-enabled `unstable-data-plane` feature; examples refer to the sections above or [usage_workflows.rs](../examples/usage_workflows.rs). API details are pinned to [v0.1.2 source](https://github.com/Backblaze/b2-sdk-rust/tree/v0.1.2/src).
 
 | Area | Entry point | Signature or key types | Availability | Example |
 | --- | --- | --- | --- | --- |
 | Client/auth | `Client::new` | `ClientOptions`, `FileSessionStore` | Default | First transfer; session |
-| Buckets | `client.buckets()` | `BucketsClient`, `BucketId` | Default; advanced settings preview | Buckets |
-| Objects | `list_names`, `list_versions`, `delete_version` | `FileEntry`, `ListOptions`, `FileId` | Preview | Listing |
-| Upload | `upload` | `UploadBody`, `UploadOptions`, `UploadResult` | Preview | Upload |
-| Download | `download_content`, `download_by_id` | `BucketName`, `DownloadOptions`, `DownloadReader` | Preview | Download |
-| Keys | `keys().create` | `CreateKeyOptions`, `Capability`, `CreatedKey` | Preview | Scoped key |
-| Private downloads | `urls().auth_url` | `BucketRef`, `AuthorizedUrl`, `DownloadToken` | Preview | Authorized URL |
-| Copy/compose | `copy`, `compose` | `CopyOptions`, `ComposePart`, `ComposeOptions` | Preview | Copy; compose |
-| Replication | `setup_replication`, `replication_status` | `ReplicationConfiguration` | Preview | Replication reference |
-| Sync | `sync` | `SyncOptions`, `Comparator`, `SyncResult` | Preview | Dry run |
-| Encryption | `UploadOptions::with_customer_key` | `SseCustomerKey` | Preview | SSE-C upload |
-| Object Lock | `update_retention`, `update_legal_hold` | `FileRetention`, `UpdateRetentionOptions`, `LegalHold` | Preview | Retention |
-| Notifications | `verify_and_parse` | `WebhookSecret` | Preview | Webhook |
-| Progress | `DownloadOptions::with_progress` | Callback receives completed bytes and `Option<u64>` total | Preview | Download |
+| Buckets | `client.buckets()` | `BucketsClient`, `BucketId` | Default | Buckets |
+| Objects | `list_names`, `list_versions`, `delete_version` | `FileEntry`, `ListOptions`, `FileId` | Default | Listing |
+| Upload | `upload` | `UploadBody`, `UploadOptions`, `UploadResult` | Default | Upload |
+| Download | `download_content`, `download_by_id` | `BucketName`, `DownloadOptions`, `DownloadReader` | Default | Download |
+| Keys | `keys().create` | `CreateKeyOptions`, `Capability`, `CreatedKey` | Default | Scoped key |
+| Private downloads | `urls().auth_url` | `BucketRef`, `AuthorizedUrl`, `DownloadToken` | Default | Authorized URL |
+| Copy/compose | `copy`, `compose` | `CopyOptions`, `ComposePart`, `ComposeOptions` | Default | Copy; compose |
+| Replication | `setup_replication`, `replication_status` | `ReplicationConfiguration` | Default | Replication reference |
+| Sync | `sync` | `SyncOptions`, `Comparator`, `SyncResult` | Default | Dry run |
+| Encryption | `UploadOptions::with_customer_key` | `SseCustomerKey` | Default | SSE-C upload |
+| Object Lock | `update_retention`, `update_legal_hold` | `FileRetention`, `UpdateRetentionOptions`, `LegalHold` | Default | Retention |
+| Notifications | `verify_and_parse` | `WebhookSecret` | Default | Webhook |
+| Progress | `DownloadOptions::with_progress` | Callback receives completed bytes and `Option<u64>` total | Default | Download |
 | Errors/retries | `Error::kind`, `Error::is_retryable` | `ErrorKind`, `Error` | Default | Error handling |
 | Transport/testing | `ClientOptions::with_transport` | `HttpTransport`, `Simulator` | Default transport seam; simulator feature | Offline test |
 | Low-level | `Client::post_json` | Typed JSON request and response | Default | Source reference |

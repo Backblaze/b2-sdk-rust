@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-notification-rules/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.notification_rules`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: rule CRUD, returned configuration and update readback. Empty and
 duplicate names were rejected locally in the live-mode run, which also checked suspension-field

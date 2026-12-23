@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-replication-helper/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.replication_helper`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: repeated setup left one source rule and the expected mapping in
 separate readbacks. Exact call counts, mapping-only repair and payload delivery remain unverified

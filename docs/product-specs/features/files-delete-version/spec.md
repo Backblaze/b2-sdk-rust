@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-delete-version/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `files.delete_version`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: repeat deletion is classified as not found, and deletion returns the
 intended version identity. Empty-name and empty-ID checks ran locally in live mode. Object Lock

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/files-metadata/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `files.metadata`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: unfinished IDs returned HTTP 404 `not_found` from `b2_get_file_info`.
 See #111 for the corresponding spec correction.

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/bucket-inbound-webhook/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `bucket.inbound_webhook`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Local signature and event vectors passed in live mode, including `verify_and_parse`.
 End-to-end webhook delivery remains unverified.

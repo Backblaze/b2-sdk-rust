@@ -13,21 +13,21 @@ Minimum supported Rust version: **1.88.0**.
 
 ```toml
 [dependencies]
-backblaze = { version = "0.1", features = ["unstable-data-plane"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+backblaze = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
 bytes = "1" # the quick start uses `bytes::Bytes`
 ```
 
-File operations, application-key management, native download URLs, transfer progress, sync,
-file encryption, and notification APIs require the off-by-default `unstable-data-plane`
-feature; see [Preview APIs](#preview-apis). The default `reqwest-backend` feature supplies HTTP
-transport — drop it with `default-features = false` to supply a custom transport instead.
+File operations and the default `reqwest-backend` HTTP transport are available without extra
+feature flags. Use `default-features = false` to opt out of the default feature set.
 
 ## Quick start
 
 ```rust,no_run
+use backblaze::files::download::DownloadOptions;
 use backblaze::{Client, UploadOptions};
 use bytes::Bytes;
+use tokio::io::AsyncReadExt;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -44,7 +44,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await?;
 
-    println!("Uploaded version {}", uploaded.into_version().file_id);
+    let mut reader = client.files()
+        .download_by_id(&uploaded.version().file_id, DownloadOptions::default())
+        .await?;
+    let mut received = Vec::new();
+    reader.read_to_end(&mut received).await?;
+    assert_eq!(received, b"Hello, B2!");
+    println!("Uploaded and downloaded version {}", uploaded.into_version().file_id);
     Ok(())
 }
 ```
@@ -53,7 +59,7 @@ The full, runnable version of this example — including a download and cleanup 
 as [`examples/usage_first_transfer.rs`](examples/usage_first_transfer.rs):
 
 ```bash
-cargo run --example usage_first_transfer --features unstable-data-plane
+cargo run --example usage_first_transfer
 ```
 
 See the [usage guide](docs/usage-guide.md) for prerequisites, every operation below worked
@@ -61,7 +67,7 @@ through end to end, and the capabilities each one needs.
 
 ## Features
 
-Each of these needs `unstable-data-plane` unless noted; see the linked section of the
+These capabilities are enabled by default; see the linked section of the
 [usage guide](docs/usage-guide.md) for the full walkthrough.
 
 ### Buckets
@@ -71,8 +77,7 @@ let bucket = client.buckets().get("my-bucket").await?;
 println!("{}: {}", bucket.bucket_name, bucket.bucket_id);
 ```
 
-See [Work with buckets](docs/usage-guide.md#work-with-buckets). Bucket lookup does not require
-`unstable-data-plane`.
+See [Work with buckets](docs/usage-guide.md#work-with-buckets).
 
 ### Uploads
 
@@ -125,11 +130,10 @@ can also be set as a bucket default with `DefaultServerSideEncryption::sse_b2()`
 upload encryption option inherits the bucket default, it does not disable encryption. For
 SSE-C, keep the original key safe — keyed metadata reads use `head_by_id` or `head_by_name`.
 
-## Preview APIs
+## Cargo features
 
-The APIs above, plus bucket replication, Object Lock, event notifications, and sync, are preview
-APIs and may change before they leave `unstable-data-plane`. Generic retry and HTTP transport
-APIs are part of the foundation and are stable now. See the [feature specs](docs/product-specs/README.md)
+The `unstable-data-plane` feature is enabled by default. When using `default-features = false`,
+enable it explicitly for file operations and related APIs. See the [feature specs](docs/product-specs/README.md)
 for the current scope of each.
 
 ## Contributing

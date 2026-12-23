@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 /// The retry budget category for an operation. Match with a wildcard so a
-/// dependency enabling Preview can add a category without breaking the match.
+/// dependency changing its enabled features can add a category without breaking the match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CallClass {
@@ -14,7 +14,7 @@ pub enum CallClass {
     Api,
     /// A transfer. 20 tries.
     Transfer,
-    /// A Preview upload. 20 tries.
+    /// An upload. 20 tries.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
     #[cfg(feature = "unstable-data-plane")]
     Upload,

@@ -12,7 +12,7 @@ implements: docs/product-specs/features/enc-sse-b2/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `enc.sse_b2`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 This applies to the per-file APIs. Bucket default encryption is available through bucket CRUD.
 

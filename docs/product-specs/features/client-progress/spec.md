@@ -18,7 +18,7 @@ From: `docs/product-specs/features/client-progress/intent.md` (Felipe Fumero). S
 Covers capability: `client.progress`.
 Parity target: blazer [progress reporter](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/progress.go), [writer](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/writer.go), [reader](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/reader.go), and [range reader](https://github.com/Backblaze/blazer/blob/cc4052204b1728ced3f93c9e512083383f984058/b2/b2.go). Items marked "recommendation" have no blazer counterpart.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: upload/download updates were monotonic and terminal. Callback panic
 handling and forced cancellation remain offline coverage.

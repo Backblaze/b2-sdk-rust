@@ -12,7 +12,7 @@ implements: docs/product-specs/features/large-parallel-download/intent.md
 From: [intent](intent.md) (Felipe Fumero). Status: ready for review.
 Covers capability: `large.parallel_download`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: zero-byte download and ordered multipart download with whole-file
 checksum.

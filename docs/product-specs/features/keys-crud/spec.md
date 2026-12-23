@@ -12,7 +12,7 @@ implements: docs/product-specs/features/keys-crud/intent.md
 From: intent.md (Felipe Fumero). Status: ready for review.
 Covers capability: `keys.crud`.
 
-> **Preview** — requires the off-by-default `unstable-data-plane` feature; may change before release.
+> Requires the `unstable-data-plane` feature, which is enabled by default.
 
 **Evidence.** Verified live: create/list/delete, plus local zero-page-size rejection. The
 unknown-key classification fix landed after the live run (#110).
