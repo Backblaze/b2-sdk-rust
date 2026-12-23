@@ -359,7 +359,7 @@ struct CancelOnDrop {
     client: crate::Client,
     id: Option<FileId>,
     runtime: Option<tokio::runtime::Handle>,
-    tasks: Option<tokio::task::JoinSet<Result<(), Error>>>,
+    tasks: tokio::task::JoinSet<Result<(), Error>>,
     cleanup_tracker: Option<crate::files::upload::CleanupTracker>,
 }
 impl CancelOnDrop {
@@ -426,17 +426,13 @@ pub(super) async fn cancel_large_file_in_background(
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
-        let mut tasks = self.tasks.take();
-        if let Some(tasks) = tasks.as_mut() {
-            tasks.abort_all();
-        }
+        let mut tasks = std::mem::take(&mut self.tasks);
+        tasks.abort_all();
         if let (Some(id), Some(handle)) = (self.id.take(), self.runtime.as_ref()) {
             let client = self.client.clone();
             let completion = self.cleanup_tracker.as_ref().map(|tracker| tracker.start());
             handle.spawn(async move {
-                if let Some(tasks) = tasks.as_mut() {
-                    while tasks.join_next().await.is_some() {}
-                }
+                while tasks.join_next().await.is_some() {}
                 let failed = cancel_large_file_in_background(&client, &id).await.is_err();
                 if let Some(completion) = completion {
                     completion.complete(failed);
@@ -1033,7 +1029,7 @@ impl FilesClient {
             client: self.client.clone(),
             id: cancel_on_failure.then(|| id.clone()),
             runtime: tokio::runtime::Handle::try_current().ok(),
-            tasks: Some(tokio::task::JoinSet::new()),
+            tasks: tokio::task::JoinSet::new(),
             cleanup_tracker: options.cleanup_tracker.clone(),
         };
         if let Some(completion) = start_completion {
@@ -1081,7 +1077,7 @@ impl FilesClient {
                         .as_ref()
                         .map(crate::progress::Meter::reporter),
                 },
-                guard.tasks.as_mut().expect("multipart task set exists"),
+                &mut guard.tasks,
             )
             .await;
         let result = match result {
@@ -1386,7 +1382,7 @@ impl FilesClient {
                 client: self.client.clone(),
                 id: Some(file_id.clone()),
                 runtime: tokio::runtime::Handle::try_current().ok(),
-                tasks: None,
+                tasks: tokio::task::JoinSet::new(),
                 cleanup_tracker: options.cleanup_tracker.clone(),
             };
             return Err(if guard.cancel().await {
@@ -1773,14 +1769,14 @@ impl FilesClient {
             // Unknown-length uploads cannot resume an existing file, so every start here is fresh.
             id: Some(id.clone()),
             runtime: tokio::runtime::Handle::try_current().ok(),
-            tasks: Some(tokio::task::JoinSet::new()),
+            tasks: tokio::task::JoinSet::new(),
             cleanup_tracker: options.cleanup_tracker.clone(),
         };
         // Each in-flight part owns a buffered slab for retry. The scheduler
         // acquires a permit before reading the next slab.
         let concurrency = options.concurrency;
         let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
-        let tasks = guard.tasks.as_mut().expect("multipart task set exists");
+        let tasks = &mut guard.tasks;
         let mut result = async {
             let mut permit = semaphore
                 .clone()
