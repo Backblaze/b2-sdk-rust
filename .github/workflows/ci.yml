@@ -30,6 +30,8 @@ jobs:
       - run: rustup show
       - name: Focused FileStore concurrency regression
         run: cargo test --locked --all-features --test client_auth_persistence separate_store_instances_never_write_torn_documents -- --exact
+      - name: Run doctests with all features
+        run: cargo test --locked --doc --all-features
       - if: ${{ runner.os != 'Windows' }}
         run: make verify
       - if: ${{ runner.os == 'Windows' }}

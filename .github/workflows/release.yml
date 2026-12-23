@@ -47,6 +47,8 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
       - run: cargo test --locked
+      - name: Run doctests with all features
+        run: cargo test --locked --doc --all-features
       - run: cargo clippy --locked --all-targets -- -D warnings
       # No registry credential is exposed to this job.
       - run: cargo publish --dry-run --locked --registry crates-io
