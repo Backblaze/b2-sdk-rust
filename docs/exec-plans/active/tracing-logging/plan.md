@@ -95,9 +95,27 @@ customer keys and their MD5 digests, the `Authorization` header value, full requ
   `//!` block; if #339 has already merged by the time this is implemented, this plan only adds the
   logging subsection).
 - `tests/`: a test that installs a capturing `tracing` subscriber, performs an operation with a known
-  secret value in scope (a fake API key, a fake SSE-C key), and asserts the captured log output does
-  not contain either value as a substring. This is the asserted redaction boundary, not a trust-the-
-  design claim.
+  secret value in scope (a fake API key, a fake auth token, a fake SSE-C key), and asserts the captured
+  log output contains **none of the wire forms the SDK actually emits** — not the raw secret bytes.
+  *Correction (panel review, round 1):* the original draft asserted the log doesn't contain the raw
+  32-byte SSE-C key or the raw key string as a substring. `SseCustomerKey` never puts raw bytes on the
+  wire at all (`src/encryption.rs:74-75,125-140` only ever produces `STANDARD.encode(key)` and
+  `STANDARD.encode(md5_digest)` for the `x-bz-server-side-encryption-customer-key`/`-key-md5` headers),
+  and the application key only reaches a string as `Basic {base64(keyId:key)}`
+  (`src/client.rs:1195-1196`). A test that greps only for raw bytes passes while all three leak in their
+  real, wire-accurate encoded form. The test must independently compute and search for: `base64(ssec_key)`,
+  `base64(md5(ssec_key))`, `base64(f"{key_id}:{application_key}")`, and the raw auth token the simulator
+  issues (the original draft never seeded or checked the auth token at all, despite listing it as never
+  logged). State explicitly in the test what it does *not* cover (e.g. it cannot prove no *other*,
+  unanticipated secret form leaks — only that these five specific wire forms don't).
+- A documentation example (not just prose) showing how to actually see log output: enable the
+  `logging` feature (if building with `default-features = false`) and install a
+  `tracing-subscriber::fmt().with_env_filter(EnvFilter::from_default_env())`-style subscriber before
+  any SDK call. *Correction (panel review, round 1):* `RUST_LOG=backblaze=debug` alone produces zero
+  output without an installed, filter-aware subscriber — the plan's own Gotchas section already says
+  subscriber installation is the application's job, but the docs task didn't actually show how,
+  leaving a user who copies only the env-var instruction seeing nothing and concluding logging doesn't
+  work.
 - `.changes/unreleased/<fragment>.yaml`.
 
 ## Task breakdown
@@ -120,19 +138,25 @@ T3 — Instrument the request/retry loop
      verify:  manual run with `RUST_LOG=backblaze=debug` against the simulator shows request, retry and
               completion events with the allowlisted fields populated.
 
-T4 — Redaction regression test
+T4 — Redaction regression test, wire-form accurate
      files:   tests/ (new)
      depends: [depends on: T3]
-     verify:  test fails (red) if a secret value is temporarily spliced into the log helper's format
-              string during development, confirming the test actually catches a leak; then green against
-              the real implementation. This red/green check happens once during implementation, not kept
-              in the suite.
+     verify:  test seeds a fixture SSE-C key, application key ID + key, and the simulator's issued auth
+              token; independently computes `base64(key)`, `base64(md5(key))`, and
+              `base64(f"{key_id}:{key}")` per `src/encryption.rs` and `src/client.rs`'s own encoding;
+              asserts none of these four values (plus the raw token) appear in captured log output.
+              Test fails (red) if a secret value's *encoded* form is temporarily spliced into the log
+              helper during development, confirming the test actually catches a realistic leak — not
+              just a raw-bytes leak that can't occur. This red/green check happens once during
+              implementation, not kept in the suite.
 
-T5 — Docs (usage guide + crate-level section)
+T5 — Docs: logging section + a working setup example
      files:   docs/usage-guide.md, src/lib.rs
      depends: [depends on: T3]
      verify:  `cargo doc --no-deps --all-features` builds clean; `cargo test --doc --all-features`
-              passes.
+              passes; the docs include a compiling example that installs a `tracing-subscriber`
+              `EnvFilter`-based subscriber (not just the `RUST_LOG` env var alone) so a reader who
+              copies the example actually sees output.
 
 T6 — Changelog fragment
      files:   .changes/unreleased/
@@ -160,6 +184,8 @@ Wave 4 -> T4, T5 (after T3, independent of each other)
 
 ## Bottom line verification
 `make verify` green with the `logging` feature on and with `--no-default-features
---features reqwest-backend,unstable-data-plane` (logging off); the redaction regression test passes;
-manual `RUST_LOG=backblaze=debug` run against the simulator shows readable, allowlist-only log output
-for a request, a retry, and a failure; `cargo clippy --all-targets --all-features -- -D warnings` clean.
+--features reqwest-backend,unstable-data-plane` (logging off); the wire-form-accurate redaction
+regression test passes (checks the actual base64/Basic-auth encodings the SDK emits, not raw secret
+bytes); a documented setup with an installed `tracing-subscriber` EnvFilter and
+`RUST_LOG=backblaze=debug` against the simulator shows readable, allowlist-only log output for a
+request, a retry, and a failure; `cargo clippy --all-targets --all-features -- -D warnings` clean.
