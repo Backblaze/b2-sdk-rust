@@ -145,6 +145,15 @@ impl ParallelDownloadOptions {
 type ChunkFuture =
     Pin<Box<dyn Future<Output = (u64, Result<(Bytes, Option<String>), Error>)> + Send>>;
 
+enum ProgressState {
+    Disabled,
+    Reporting(crate::progress::ProgressGuard),
+    Finishing {
+        terminal: Option<Result<Bytes, Error>>,
+        future: Pin<Box<dyn Future<Output = ()> + Send>>,
+    },
+}
+
 /// An ordered, bounded stream of a single pinned file version.
 pub struct ParallelDownload {
     client: Client,
@@ -163,9 +172,7 @@ pub struct ParallelDownload {
     expected_sha1: Option<String>,
     verification: Verification,
     finished: bool,
-    progress: Option<crate::progress::ProgressGuard>,
-    progress_finish: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
-    progress_terminal: Option<Option<Result<Bytes, Error>>>,
+    progress: ProgressState,
 }
 impl ParallelDownload {
     /// Metadata for the pinned version.
@@ -283,41 +290,36 @@ impl ParallelDownload {
         cx: &mut Context<'_>,
         terminal: Option<Result<Bytes, Error>>,
     ) -> Poll<Option<Result<Bytes, Error>>> {
-        if self.progress_terminal.is_none() {
-            if let Some(mut guard) = self.progress.take() {
-                self.progress_terminal = Some(terminal);
-                self.progress_finish = Some(Box::pin(async move {
+        let state = std::mem::replace(&mut self.progress, ProgressState::Disabled);
+        let (terminal, mut future) = match state {
+            ProgressState::Disabled => return Poll::Ready(terminal),
+            ProgressState::Reporting(mut guard) => (
+                terminal,
+                Box::pin(async move {
                     guard.finish().await;
-                }));
-            } else {
-                return Poll::Ready(terminal);
+                }) as Pin<Box<dyn Future<Output = ()> + Send>>,
+            ),
+            ProgressState::Finishing { terminal, future } => (terminal, future),
+        };
+        match future.as_mut().poll(cx) {
+            Poll::Pending => {
+                self.progress = ProgressState::Finishing { terminal, future };
+                Poll::Pending
             }
-        }
-        match self
-            .progress_finish
-            .as_mut()
-            .expect("progress finish exists")
-            .as_mut()
-            .poll(cx)
-        {
-            Poll::Pending => Poll::Pending,
-            Poll::Ready(()) => {
-                self.progress_finish = None;
-                Poll::Ready(self.progress_terminal.take().expect("terminal exists"))
-            }
+            Poll::Ready(()) => Poll::Ready(terminal),
         }
     }
 }
 impl Stream for ParallelDownload {
     type Item = Result<Bytes, Error>;
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.progress_terminal.is_some() {
+        if matches!(self.progress, ProgressState::Finishing { .. }) {
             return self.poll_terminal(cx, None);
         }
         match self.as_mut().poll_unmetered(cx) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Some(Ok(bytes))) => {
-                if let Some(guard) = &self.progress {
+                if let ProgressState::Reporting(guard) = &self.progress {
                     guard.reporter().add(bytes.len() as u64);
                 }
                 Poll::Ready(Some(Ok(bytes)))
@@ -475,7 +477,7 @@ impl FilesClient {
                         .reporter()
                         .set_total(Some(stream.metadata.content_length));
                 }
-                stream.progress = guard;
+                stream.progress = guard.map_or(ProgressState::Disabled, ProgressState::Reporting);
                 Ok(stream)
             }
             Err(error) => {
@@ -612,9 +614,7 @@ impl FilesClient {
             expected_sha1,
             verification: Verification::Pending,
             finished: false,
-            progress: None,
-            progress_finish: None,
-            progress_terminal: None,
+            progress: ProgressState::Disabled,
         };
         if count == 0 {
             stream.finish_verification()?;

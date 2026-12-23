@@ -1499,7 +1499,7 @@ async fn parallel_terminal_progress_precedes_end_or_error_exactly_once() {
         let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
         let release_rx = Mutex::new(release_rx);
-        reader.progress = Some(
+        reader.progress = super::ProgressState::Reporting(
             crate::progress::ProgressGuard::new(
                 crate::progress::Callback::new(move |done, total| {
                     assert_eq!((done, total), (0, Some(5)));
@@ -1550,7 +1550,7 @@ async fn parallel_drop_while_terminal_progress_pending_does_not_wait() {
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let (finished_tx, finished_rx) = std::sync::mpsc::channel();
     let release_rx = Mutex::new(release_rx);
-    reader.progress = Some(
+    reader.progress = super::ProgressState::Reporting(
         crate::progress::ProgressGuard::new(
             crate::progress::Callback::new(move |_, _| {
                 entered_tx.send(()).unwrap();
