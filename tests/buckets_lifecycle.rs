@@ -245,11 +245,13 @@ async fn bucket_lifecycle_r8_service_error_unchanged() {
     assert!(error.to_string().contains("bad lifecycle rule"));
 }
 #[tokio::test]
-async fn bucket_lifecycle_r9_unchanged_preserves_and_changed_drops_unknown_members() {
+async fn bucket_lifecycle_r9_unchanged_and_changed_preserve_unknown_members() {
     let (client, mock) = setup().await;
     let raw = json!({"fileNamePrefix":"logs/","daysFromHidingToDeleting":1,"futurePolicy":"keep"});
+    let neighbor =
+        json!({"fileNamePrefix":"other/","daysFromHidingToDeleting":2,"futureNeighbor":"kept"});
     let attrs = BucketCreate {
-        lifecycle_rules: Some(vec![raw.clone()]),
+        lifecycle_rules: Some(vec![raw.clone(), neighbor.clone()]),
         ..Default::default()
     };
     let bucket = client
@@ -271,7 +273,7 @@ async fn bucket_lifecycle_r9_unchanged_preserves_and_changed_drops_unknown_membe
         .unwrap();
     assert_eq!(
         mock.calls.lock().unwrap().last().unwrap().1["lifecycleRules"],
-        json!([raw])
+        json!([raw, neighbor.clone()])
     );
     let mut changed = parsed;
     changed.rules_mut()[0] = changed.rules()[0]
@@ -289,12 +291,12 @@ async fn bucket_lifecycle_r9_unchanged_preserves_and_changed_drops_unknown_membe
         .unwrap();
     assert_eq!(
         mock.calls.lock().unwrap().last().unwrap().1["lifecycleRules"],
-        json!([{"fileNamePrefix":"logs/","daysFromHidingToDeleting":7}])
+        json!([{"fileNamePrefix":"logs/","daysFromHidingToDeleting":7,"futurePolicy":"keep"}, neighbor])
     );
 }
 
 #[tokio::test]
-async fn bucket_lifecycle_changed_list_drops_unknown_members_from_all_rules() {
+async fn bucket_lifecycle_changed_list_keeps_unknown_members() {
     let (client, mock) = setup().await;
     let raw = json!({"fileNamePrefix":"logs/","daysFromHidingToDeleting":1,"futurePolicy":"keep"});
     let bucket = client
@@ -323,7 +325,7 @@ async fn bucket_lifecycle_changed_list_drops_unknown_members_from_all_rules() {
         .unwrap();
     assert_eq!(
         mock.calls.lock().unwrap().last().unwrap().1["lifecycleRules"],
-        json!([{"fileNamePrefix":"logs/","daysFromHidingToDeleting":1},{"fileNamePrefix":"other/","daysFromHidingToDeleting":2}])
+        json!([{"fileNamePrefix":"logs/","daysFromHidingToDeleting":1,"futurePolicy":"keep"},{"fileNamePrefix":"other/","daysFromHidingToDeleting":2}])
     );
 }
 
@@ -353,5 +355,45 @@ async fn bucket_lifecycle_rule_count_limit_is_enforced_by_service() {
             .unwrap()
             .len(),
         101
+    );
+}
+
+#[tokio::test]
+async fn bucket_lifecycle_removed_and_new_rules_keep_their_own_fields() {
+    let (client, mock) = setup().await;
+    let bucket = client
+        .buckets()
+        .create(
+            "lifecycle-replace",
+            BucketCreate {
+                lifecycle_rules: Some(vec![
+                    json!({"fileNamePrefix":"a/","daysFromHidingToDeleting":1,"futureA":"a"}),
+                    json!({"fileNamePrefix":"b/","daysFromHidingToDeleting":2,"futureB":"b"}),
+                ]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .bucket;
+    let mut rules = bucket.typed_lifecycle_rules().unwrap();
+    rules.rules_mut().remove(0);
+    rules
+        .rules_mut()
+        .push(LifecycleRule::new("c/").with_days_from_hiding_to_deleting(Some(3)));
+    client
+        .buckets()
+        .update(
+            &bucket.bucket_id,
+            BucketUpdate::default().with_lifecycle_rules(rules).unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        mock.calls.lock().unwrap().last().unwrap().1["lifecycleRules"],
+        json!([
+            {"fileNamePrefix":"b/","daysFromHidingToDeleting":2,"futureB":"b"},
+            {"fileNamePrefix":"c/","daysFromHidingToDeleting":3}
+        ])
     );
 }

@@ -19,6 +19,12 @@ use crate::error::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+const DAY_FIELDS: [&str; 3] = [
+    "daysFromUploadingToHiding",
+    "daysFromHidingToDeleting",
+    "daysFromStartingToCancelingUnfinishedLargeFiles",
+];
+
 /// A lifecycle rule. An empty prefix applies to all files in the bucket and can delete data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,15 +37,23 @@ pub struct LifecycleRule {
     days_from_hiding_to_deleting: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     days_from_starting_to_canceling_unfinished_large_files: Option<u32>,
+    #[serde(flatten)]
+    unknown_fields: serde_json::Map<String, Value>,
+    #[serde(skip)]
+    null_days: [bool; 3],
 }
 impl LifecycleRule {
     /// Construct a rule for `prefix`; an empty prefix matches every file in the bucket.
+    /// At least one positive day count must be set before sending, or create and update return
+    /// `InvalidConfig`.
     pub fn new(prefix: impl Into<String>) -> Self {
         Self {
             file_name_prefix: prefix.into(),
             days_from_uploading_to_hiding: None,
             days_from_hiding_to_deleting: None,
             days_from_starting_to_canceling_unfinished_large_files: None,
+            unknown_fields: serde_json::Map::new(),
+            null_days: [false; 3],
         }
     }
     /// Set days from upload to hiding; use `None` to omit the setting.
@@ -54,6 +68,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_uploading_to_hiding(mut self, days: Option<u32>) -> Self {
         self.days_from_uploading_to_hiding = days;
+        self.null_days[0] = false;
         self
     }
     /// Set days from hiding to deletion; use `None` to omit the setting.
@@ -68,6 +83,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_hiding_to_deleting(mut self, days: Option<u32>) -> Self {
         self.days_from_hiding_to_deleting = days;
+        self.null_days[1] = false;
         self
     }
     /// Set days from starting to canceling an unfinished large file.
@@ -82,6 +98,7 @@ impl LifecycleRule {
     /// ```
     pub fn with_days_from_starting_to_canceling(mut self, days: Option<u32>) -> Self {
         self.days_from_starting_to_canceling_unfinished_large_files = days;
+        self.null_days[2] = false;
         self
     }
     /// Change the prefix. An empty prefix matches every file in the bucket.
@@ -139,23 +156,14 @@ impl LifecycleRule {
         self.days_from_starting_to_canceling_unfinished_large_files
     }
 }
-/// A typed list with its original server representation for loss-aware updates.
-///
-/// An unchanged parsed list keeps unknown members. Once the list or a known field changes, the
-/// update is re-encoded from known fields; callers needing raw control may use the raw bucket field.
+/// A typed list of lifecycle rules that retains unknown fields on each parsed rule.
 #[derive(Debug, Clone)]
 pub struct LifecycleRules {
     rules: Vec<LifecycleRule>,
-    original_known: Option<Vec<LifecycleRule>>,
-    original_raw: Option<Vec<Value>>,
 }
 impl From<Vec<LifecycleRule>> for LifecycleRules {
     fn from(rules: Vec<LifecycleRule>) -> Self {
-        Self {
-            rules,
-            original_known: None,
-            original_raw: None,
-        }
+        Self { rules }
     }
 }
 impl LifecycleRules {
@@ -163,21 +171,26 @@ impl LifecycleRules {
     pub fn rules(&self) -> &[LifecycleRule] {
         &self.rules
     }
-    /// Edit the rules. Changes cause an update to serialize only known fields.
+    /// Edit the rules. Parsed rules retain unknown fields when cloned or edited; a rule
+    /// constructed with [`LifecycleRule::new`] starts without unknown fields.
     pub fn rules_mut(&mut self) -> &mut Vec<LifecycleRule> {
         &mut self.rules
     }
     fn encode(self) -> Result<Vec<Value>, Error> {
-        if self.original_known.as_ref() == Some(&self.rules)
-            && let Some(raw) = self.original_raw
-        {
-            return Ok(raw);
-        }
         self.rules
             .into_iter()
             .map(|rule| {
-                serde_json::to_value(rule)
-                    .map_err(|_| Error::serialization("encoding lifecycle rule"))
+                let null_days = rule.null_days;
+                let mut value = serde_json::to_value(rule)
+                    .map_err(|_| Error::serialization("encoding lifecycle rule"))?;
+                if let Value::Object(ref mut fields) = value {
+                    for (name, is_null) in DAY_FIELDS.into_iter().zip(null_days) {
+                        if is_null {
+                            fields.insert(name.to_owned(), Value::Null);
+                        }
+                    }
+                }
+                Ok(value)
             })
             .collect()
     }
@@ -197,22 +210,22 @@ impl BucketUpdate {
     }
 }
 impl Bucket {
-    /// Parse rules and retain the original list for a loss-aware unchanged update.
+    /// Parse rules, retaining unknown fields for subsequent updates.
     pub fn typed_lifecycle_rules(&self) -> Result<LifecycleRules, Error> {
         let rules: Vec<LifecycleRule> = self
             .lifecycle_rules
             .iter()
             .cloned()
             .map(|value| {
-                serde_json::from_value(value)
-                    .map_err(|_| Error::serialization("invalid lifecycle rule in bucket response"))
+                let null_days = DAY_FIELDS.map(|name| value.get(name) == Some(&Value::Null));
+                let mut rule: LifecycleRule = serde_json::from_value(value).map_err(|_| {
+                    Error::serialization("invalid lifecycle rule in bucket response")
+                })?;
+                rule.null_days = null_days;
+                Ok::<_, Error>(rule)
             })
             .collect::<Result<_, _>>()?;
-        Ok(LifecycleRules {
-            original_known: Some(rules.clone()),
-            original_raw: Some(self.lifecycle_rules.clone()),
-            rules,
-        })
+        Ok(LifecycleRules { rules })
     }
 }
 pub(super) fn validate_rules(rules: Option<&[Value]>) -> Result<(), Error> {

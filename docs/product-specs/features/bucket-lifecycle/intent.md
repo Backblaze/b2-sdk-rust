@@ -30,4 +30,4 @@ A typed `LifecycleRule` accepted by `BucketCreate` and `BucketUpdate` and parsed
 ## Open questions
 All resolved; decisions are normative in `spec.md`.
 - Append helper: resolved. None is offered; read-modify-write stays explicit, as blazer's `BucketAttrs.LifecycleRules` doc describes (`b2/b2.go:312-317`). Spec R7.
-- Unknown rule fields: resolved. Blazer round-trips lifecycle fields it does not know when the list is unchanged (`b2/b2.go:312-317`, `base/base.go:1112-1126`); the Rust type keeps unknown fields on a read-then-write of an unchanged list (recommendation, blazer parity in intent). Spec R9.
+- Unknown rule fields: resolved. Preserve each parsed rule’s unknown fields even after edits, unlike blazer’s changed-list behavior, to prevent data loss in replace-all updates. Spec R9.

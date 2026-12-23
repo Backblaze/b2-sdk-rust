@@ -34,7 +34,7 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer `int
 
 ## Requirements
 
-- **R1.** `LifecycleRule` MUST serialize `fileNamePrefix` always, and `daysFromUploadingToHiding`, `daysFromHidingToDeleting` and `daysFromStartingToCancelingUnfinishedLargeFiles` only when set; an unset count is omitted from the request, not sent as `null` (blazer `internal/b2types/b2types.go:80-84`, counts are `omitempty`, prefix is not) — Verify: serde round-trip test against a verbatim v4 `lifecycleRules` fixture, asserting unset counts are absent in the serialized output and `null` counts in responses are accepted (R6).
+- **R1.** `LifecycleRule` MUST serialize `fileNamePrefix` always, and `daysFromUploadingToHiding`, `daysFromHidingToDeleting` and `daysFromStartingToCancelingUnfinishedLargeFiles` when set; newly constructed or explicitly unset counts are omitted, while nulls from a parsed bucket remain null until edited (blazer `internal/b2types/b2types.go:80-84`, counts are `omitempty`, prefix is not) — Verify: serde round-trip test against a verbatim v4 `lifecycleRules` fixture, asserting unset counts are absent in the serialized output and `null` counts in responses are accepted (R6).
 - **R2.** `BucketCreate::lifecycle_rules` MUST send `lifecycleRules` on `b2_create_bucket` — Verify: unit test asserts the request body.
 - **R3.** `BucketUpdate::lifecycle_rules` of `None` MUST omit the key (keep) (blazer `b2types.go:173-175`, `b2/b2.go:312-317`) — Verify: serialization test asserts absence.
 - **R4.** `BucketUpdate::lifecycle_rules` of `Some(vec![])` MUST send `"lifecycleRules":[]` (clear) (blazer `internal/b2types/update_bucket_request_test.go`, case "pointer to an empty slice sends []") — Verify: serialization test asserts the empty array.
@@ -42,16 +42,14 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer `int
 - **R6.** `list`/`get` MUST parse lifecycle rules, treating a JSON `null` or absent day count as `None` — Verify: parse test with mixed `null`, absent and numeric counts.
 - **R7.** Two rules with the same `fileNamePrefix` in one request SHOULD be passed through to the service, which owns overlap policy; the SDK MUST NOT silently dedupe or reorder rules — Verify: test asserts the order and count of rules in the serialized body equal the input.
 - **R8.** A service error on rules MUST surface with its B2 code and message — Verify: mock `bad_request` test via `b2_code()`.
-- **R9.** A typed read-then-write of an unchanged rule list MUST NOT drop fields the SDK does not model; the `LifecycleRule` type retains unknown JSON members and re-sends them, and a changed list is re-encoded from the known fields only (blazer `base/base.go:1112-1126`, `b2/baseline.go:451-466`) — Verify: parse a fixture with an extra rule member, update with the unchanged list, and assert the member is present in the request body.
+- **R9.** Typed lifecycle rules MUST retain unknown JSON members when edited, reordered, removed or inserted, and resend each surviving rule’s own fields. This departs from blazer’s changed-list behavior to avoid losing settings in replace-all updates — Verify: inspect update requests after editing and changing the list. Known null day counts from a parsed bucket are preserved on resend until the corresponding field is edited (R1, R6).
 
 ## Design
 
 `src/buckets/lifecycle.rs` defines a constructible `LifecycleRule` with `Option<u32>` day counts,
 and a `LifecycleRules` collection returned by `Bucket::typed_lifecycle_rules`. Existing raw
 `Vec<Value>` fields remain source-compatible. Typed create/update setters accept new or parsed
-collections. A parsed collection retains both its original raw list and a snapshot of its known
-fields: if the complete known list is unchanged, re-send the raw list; otherwise serialize the
-current known fields only. Direct use of the raw field remains a caller-controlled compatibility path.
+collections. Each parsed rule retains its own unknown fields through edits; new rules start without them. Direct use of the raw field remains a caller-controlled compatibility path.
 Validation runs at the start of `create` and `update` before any transport call, including create's
 existence lookup. Public rustdoc explains the empty-prefix deletion risk and provides round-trip and
 keep/clear examples.
@@ -68,7 +66,7 @@ keep/clear examples.
 ## Open questions from the intent
 
 - Append helper: decided, not provided. (R7)
-- Unknown fields on round-trip: decided, preserved for an unchanged list per blazer. (R9)
+- Unknown fields on round-trip: decided, preserved on edited rules, unlike blazer, to avoid losing settings. (R9)
 
 ## Areas of concern
 
