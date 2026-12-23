@@ -48,9 +48,11 @@ disagree, the Core SDKs page wins. Wire shapes below were verified against blaze
 
 ## Design
 
-`src/buckets/` holds `BucketsClient` (a view over `ClientInner`), `Bucket` (ID, name, revision and the parsed settings), `BucketCreate`, `BucketUpdate` and `BucketFilter`. Wire request and response structs live in `core-types` and are `#[non_exhaustive]`; `BucketType` is an extensible enum with a catch-all variant. `BucketUpdate` fields are `Option<T>` and serialized with `skip_serializing_if = "Option::is_none"`, so absence is the keep signal and an empty collection is the clear signal. Each method is an `async fn` that builds a request and calls the shared executor; none holds a lock across an await.
+`src/buckets/` holds `BucketsClient` (a view over `ClientInner`), `Bucket` (ID, name, revision and the parsed settings), `BucketCreate`, `BucketUpdate` and `BucketFilter`. The public create and update types are `#[non_exhaustive]` parameters. Private request types encode them for B2. `BucketType` is an extensible enum with a catch-all variant. Unset update fields preserve their settings, and empty collections clear bucket info, CORS rules and lifecycle rules. Each method is an `async fn` that builds a request and calls the shared executor; none holds a lock across an await.
 
-Per-setting specs add typed fields (`CorsRule`, `LifecycleRule`, `ReplicationConfiguration`, `DefaultRetention`) to `BucketCreate` and `BucketUpdate`; this spec owns the request envelope and the keep/clear rule they all inherit.
+CORS, lifecycle, replication and Object Lock enablement require `unstable-data-plane` on both
+parameter types. Default encryption is available with either feature configuration. Default
+retention is an update-only setting. This spec owns the request envelope and the keep/clear rule.
 
 ## How each constraint in the intent is met
 

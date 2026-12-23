@@ -16,11 +16,9 @@ fn lifecycle_rule_accessors_and_create_encode_the_documented_fields() {
         ),
         ("logs/", Some(2), Some(7), Some(3))
     );
-    let create = BucketCreate::default()
-        .with_lifecycle_rules(vec![rule])
-        .unwrap();
+    let create = BucketCreate::default().with_lifecycle_rules(vec![rule]);
     assert_eq!(
-        create.lifecycle_rules.unwrap(),
+        create.lifecycle_rules.unwrap().encode().unwrap(),
         [json!({
             "fileNamePrefix": "logs/",
             "daysFromUploadingToHiding": 2,
@@ -44,19 +42,20 @@ fn lifecycle_edits_preserve_unknown_fields() {
     })];
     let mut typed = bucket.typed_lifecycle_rules().unwrap();
     assert_eq!(typed.rules()[0].days_from_hiding_to_deleting(), Some(7));
-    let unchanged = BucketUpdate::default()
-        .with_lifecycle_rules(typed.clone())
-        .unwrap();
-    assert_eq!(unchanged.lifecycle_rules.unwrap(), bucket.lifecycle_rules);
+    let unchanged = BucketUpdate::default().with_lifecycle_rules(typed.clone());
+    assert_eq!(
+        unchanged.lifecycle_rules.unwrap().encode().unwrap(),
+        bucket.lifecycle_rules
+    );
 
     let rule = &mut typed.rules_mut()[0];
     *rule = rule.clone().with_prefix("new/");
     *rule = rule.clone().with_days_from_uploading_to_hiding(Some(2));
     *rule = rule.clone().with_days_from_hiding_to_deleting(None);
     *rule = rule.clone().with_days_from_starting_to_canceling(Some(4));
-    let changed = BucketUpdate::default().with_lifecycle_rules(typed).unwrap();
+    let changed = BucketUpdate::default().with_lifecycle_rules(typed);
     assert_eq!(
-        changed.lifecycle_rules.unwrap(),
+        changed.lifecycle_rules.unwrap().encode().unwrap(),
         [json!({
             "fileNamePrefix": "new/",
             "futureField": true,
@@ -70,29 +69,38 @@ fn lifecycle_edits_preserve_unknown_fields() {
 }
 
 #[test]
-fn lifecycle_validation_rejects_bad_shapes_and_nonpositive_day_counts() {
+fn lifecycle_validation_rejects_nonpositive_day_counts() {
     assert!(validate_rules(None).is_ok());
     assert!(
-        validate_rules(Some(&[
-            json!({"fileNamePrefix":"", "daysFromHidingToDeleting": 1})
-        ]))
+        validate_rules(Some(
+            &vec![LifecycleRule::new("").with_days_from_hiding_to_deleting(Some(1)),].into()
+        ))
         .is_ok()
     );
-    for (rule, message) in [
-        (json!({"fileNamePrefix": false}), "invalid lifecycle rule"),
-        (
-            json!({"fileNamePrefix": ""}),
-            "at least one positive day count",
-        ),
-        (
-            json!({"fileNamePrefix": "", "daysFromHidingToDeleting": 0}),
-            "at least one positive day count",
-        ),
+    for rule in [
+        LifecycleRule::new(""),
+        LifecycleRule::new("").with_days_from_hiding_to_deleting(Some(0)),
     ] {
-        let error = validate_rules(Some(&[rule])).unwrap_err();
+        let error = validate_rules(Some(&vec![rule].into())).unwrap_err();
         assert_eq!(error.kind(), crate::ErrorKind::InvalidConfig);
-        assert!(error.to_string().contains(message));
+        assert!(
+            error
+                .to_string()
+                .contains("at least one positive day count")
+        );
     }
+}
+
+#[test]
+fn lifecycle_request_migration_preserves_explicit_null_days() {
+    let json = json!([{
+        "fileNamePrefix": "logs/",
+        "daysFromUploadingToHiding": null,
+        "daysFromHidingToDeleting": 7,
+        "futureField": true,
+    }]);
+    let rules: LifecycleRules = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(Value::Array(rules.encode().unwrap()), json);
 }
 
 #[test]
@@ -109,13 +117,7 @@ fn lifecycle_null_known_days_are_preserved_until_edited() {
     })];
     let rules = bucket.typed_lifecycle_rules().unwrap();
     assert_eq!(rules.rules()[0].days_from_uploading_to_hiding(), None);
-    let encode = |rules: LifecycleRules| {
-        BucketUpdate::default()
-            .with_lifecycle_rules(rules)
-            .unwrap()
-            .lifecycle_rules
-            .unwrap()
-    };
+    let encode = |rules: LifecycleRules| rules.encode().unwrap();
     assert_eq!(encode(rules.clone()), bucket.lifecycle_rules);
     let mut edited = rules.clone();
     edited.rules_mut()[0] = edited.rules()[0]

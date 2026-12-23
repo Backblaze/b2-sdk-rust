@@ -8,10 +8,11 @@ Keep these types distinct; do not substitute one for the other. A combined bucke
 Builder setters consume `mut self`, return `Self`, and use `with_<field>()`. Read-only getters use
 `<field>()`, returning borrowed data (`&T` / `Option<&T>`, including slices) or copied scalar values.
 Constructors, terminal `build()`, operations, and conversions such as `into_version()` keep their names.
-Fallible validation helpers such as `with_cors_rules()` retain their `Result<Self, Error>` return.
+Bucket CORS, lifecycle and replication builders store typed rules and return `Self`. Bucket operations validate
+the rules before sending a request.
 Options with public fields continue to expose those fields directly; this release adds no redundant getters.
 Lifecycle `set_*` mutators are replaced by consuming setters; retain the return value when updating a rule.
-Wire field names and serialization are unchanged.
+The B2 field names stay the same. See [Upgrading](upgrading.md#020) for how typed requests encode settings migrated from raw JSON.
 
 Transfer callbacks take `Fn(u64, Option<u64>) + Send + Sync + 'static`: bytes transferred and total bytes.
 `None` means unknown; `Some(0)` means a known empty body. Upload, download, and parallel-download options

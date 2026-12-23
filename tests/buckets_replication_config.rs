@@ -118,11 +118,9 @@ async fn setup() -> (Client, Arc<Capture>) {
 async fn bucket_replication_config_r4_empty_config_invalid_no_calls() {
     let (client, capture) = setup().await;
     let id = capture.simulator.seed("replication-validation");
-    let invalid = json!({});
-    let create = BucketCreate {
-        replication_configuration: Some(invalid.clone()),
-        ..Default::default()
-    };
+    let invalid = ReplicationConfiguration::default();
+    let mut create = BucketCreate::default();
+    create.replication_configuration = Some(invalid.clone());
     assert_eq!(
         client
             .buckets()
@@ -162,11 +160,12 @@ async fn bucket_replication_config_r5_rule_validation_table() {
         vec![missing_destination],
         vec![rule.clone(), rule.clone(), rule],
     ] {
-        let config = json!({"asReplicationSource":{"sourceApplicationKeyId":"source","replicationRules":rules}});
-        let create = BucketCreate {
-            replication_configuration: Some(config.clone()),
-            ..Default::default()
-        };
+        let config: ReplicationConfiguration = serde_json::from_value(json!({
+            "asReplicationSource": {"sourceApplicationKeyId": "source", "replicationRules": rules}
+        }))
+        .unwrap();
+        let mut create = BucketCreate::default();
+        create.replication_configuration = Some(config.clone());
         assert_eq!(
             client
                 .buckets()
@@ -210,9 +209,7 @@ fn destination() -> ReplicationDestination {
 async fn bucket_replication_config_r2_create_sends_config() {
     let (client, capture) = setup().await;
     let config = ReplicationConfiguration::new(Some(source()), Some(destination()));
-    let attrs = BucketCreate::default()
-        .with_replication_configuration(config.clone())
-        .unwrap();
+    let attrs = BucketCreate::default().with_replication_configuration(config.clone());
     client
         .buckets()
         .create("replication-create", attrs)
@@ -234,9 +231,7 @@ async fn replication_source_key_alone_is_not_an_empty_configuration() {
     let (client, capture) = setup().await;
     let config =
         ReplicationConfiguration::new(Some(ReplicationSource::new("source-key", Vec::new())), None);
-    let attrs = BucketCreate::default()
-        .with_replication_configuration(config.clone())
-        .unwrap();
+    let attrs = BucketCreate::default().with_replication_configuration(config.clone());
     client
         .buckets()
         .create("replication-key-only", attrs)
@@ -294,9 +289,7 @@ async fn bucket_replication_config_r6_partial_update_preserves_other_side() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(config)
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(config),
         )
         .await
         .unwrap_err();
@@ -324,9 +317,7 @@ async fn bucket_replication_config_r7_hidden_config_blocks_partial_update() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(config)
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(config),
         )
         .await
         .unwrap_err();
@@ -367,9 +358,7 @@ async fn bucket_replication_config_r6_partial_update_on_unset_config_sends_suppl
             .buckets()
             .update(
                 &id,
-                BucketUpdate::default()
-                    .with_replication_configuration(config)
-                    .unwrap(),
+                BucketUpdate::default().with_replication_configuration(config),
             )
             .await
             .unwrap();
@@ -427,9 +416,7 @@ async fn replication_simulator_stores_and_preserves_configuration() {
         .buckets()
         .create(
             "replication-simulator",
-            BucketCreate::default()
-                .with_replication_configuration(config.clone())
-                .unwrap(),
+            BucketCreate::default().with_replication_configuration(config.clone()),
         )
         .await
         .unwrap()
@@ -447,12 +434,10 @@ async fn replication_simulator_stores_and_preserves_configuration() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default()
-                .with_replication_configuration(ReplicationConfiguration::new(
-                    None,
-                    Some(destination()),
-                ))
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(ReplicationConfiguration::new(
+                None,
+                Some(destination()),
+            )),
         )
         .await
         .unwrap();
@@ -473,12 +458,10 @@ async fn replication_failed_read_never_sends_update() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(ReplicationConfiguration::new(
-                    None,
-                    Some(destination()),
-                ))
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(ReplicationConfiguration::new(
+                None,
+                Some(destination()),
+            )),
         )
         .await
         .unwrap_err();
@@ -493,8 +476,7 @@ async fn replication_partial_update_honors_explicit_revision() {
     let id = capture.simulator.seed("replication-revision");
     *capture.list_override.lock().unwrap() = Some(readable_bucket(None));
     let mut update = BucketUpdate::default()
-        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())))
-        .unwrap();
+        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())));
     update.if_revision_is = Some(1);
     client.buckets().update(&id, update).await.unwrap();
     let calls = capture.calls.lock().unwrap();
@@ -510,9 +492,7 @@ async fn replication_full_update_does_not_read_and_no_config_update_does_not_cle
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(config.clone())
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(config.clone()),
         )
         .await
         .unwrap();
@@ -540,9 +520,7 @@ async fn replication_empty_destination_mapping_does_not_clear() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(config)
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(config),
         )
         .await
         .unwrap_err();
@@ -568,9 +546,7 @@ async fn replication_accepts_two_rules_at_upper_boundary() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_replication_configuration(config)
-                .unwrap(),
+            BucketUpdate::default().with_replication_configuration(config),
         )
         .await
         .unwrap();
@@ -584,8 +560,7 @@ async fn replication_read_failure_preserves_service_error_as_source() {
     let id = capture.simulator.seed("replication-read-source");
     *capture.fail_list.lock().unwrap() = true;
     let options = BucketUpdate::default()
-        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())))
-        .unwrap();
+        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())));
     let error = client.buckets().update(&id, options).await.unwrap_err();
     assert_eq!(error.kind(), ErrorKind::ReplicationUnreadable);
     let source = error
@@ -614,8 +589,7 @@ async fn replication_read_failure_preserves_transient_retry_classification() {
     *capture.fail_list.lock().unwrap() = true;
     *capture.fail_list_status.lock().unwrap() = 503;
     let options = BucketUpdate::default()
-        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())))
-        .unwrap();
+        .with_replication_configuration(ReplicationConfiguration::new(None, Some(destination())));
     let error = client.buckets().update(&id, options).await.unwrap_err();
     assert_eq!(error.kind(), backblaze::ErrorKind::ReplicationUnreadable);
     assert!(!error.is_retryable());

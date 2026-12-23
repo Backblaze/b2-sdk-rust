@@ -10,9 +10,9 @@
 //! use backblaze::buckets::cors::{CorsOperation, CorsRule};
 //! let rule = CorsRule::new("web", vec!["https://example.com".into()],
 //!     vec![CorsOperation::DownloadByName, CorsOperation::Other("future_operation".into())], 60);
-//! let create = BucketCreate::default().with_cors_rules(vec![rule]).unwrap();
+//! let create = BucketCreate::default().with_cors_rules(vec![rule]);
 //! let keep = BucketUpdate::default(); // None leaves existing rules untouched.
-//! let clear = BucketUpdate::default().with_cors_rules(vec![]).unwrap(); // Some(empty) clears.
+//! let clear = BucketUpdate::default().with_cors_rules(vec![]); // Some(empty) clears.
 //! assert!(create.cors_rules.is_some() && keep.cors_rules.is_none() && clear.cors_rules.unwrap().is_empty());
 //! // Invalid or duplicate rules are rejected as InvalidConfig when create/update is called.
 //! ```
@@ -202,7 +202,7 @@ impl CorsRule {
         self.max_age_seconds
     }
 }
-fn encode_rules(rules: Vec<CorsRule>) -> Result<Vec<Value>, Error> {
+pub(super) fn encode_rules(rules: Vec<CorsRule>) -> Result<Vec<Value>, Error> {
     rules
         .into_iter()
         .map(|rule| {
@@ -211,17 +211,17 @@ fn encode_rules(rules: Vec<CorsRule>) -> Result<Vec<Value>, Error> {
         .collect()
 }
 impl BucketCreate {
-    /// Replace the raw CORS field with typed rules; rules are validated before any create request.
-    pub fn with_cors_rules(mut self, rules: Vec<CorsRule>) -> Result<Self, Error> {
-        self.cors_rules = Some(encode_rules(rules)?);
-        Ok(self)
+    /// Set CORS rules; rules are validated before any create request.
+    pub fn with_cors_rules(mut self, rules: Vec<CorsRule>) -> Self {
+        self.cors_rules = Some(rules);
+        self
     }
 }
 impl BucketUpdate {
     /// Replace all CORS rules; an empty list clears them. Invalid rules fail before any request.
-    pub fn with_cors_rules(mut self, rules: Vec<CorsRule>) -> Result<Self, Error> {
-        self.cors_rules = Some(encode_rules(rules)?);
-        Ok(self)
+    pub fn with_cors_rules(mut self, rules: Vec<CorsRule>) -> Self {
+        self.cors_rules = Some(rules);
+        self
     }
 }
 impl Bucket {
@@ -238,16 +238,14 @@ impl Bucket {
             .collect()
     }
 }
-pub(super) fn validate_rules(rules: Option<&[Value]>) -> Result<(), Error> {
+pub(super) fn validate_rules(rules: Option<&[CorsRule]>) -> Result<(), Error> {
     let mut names = HashSet::new();
-    for value in rules.unwrap_or_default() {
-        let rule: CorsRule = serde_path_to_error::deserialize(value.clone())
-            .map_err(|error| Error::invalid_config(format!("invalid CORS rule: {error}")))?;
+    for rule in rules.unwrap_or_default() {
         if rule.name.is_empty()
             || rule.allowed_origins.is_empty()
             || rule.allowed_operations.is_empty()
             || rule.max_age_seconds.is_none()
-            || !names.insert(rule.name)
+            || !names.insert(&rule.name)
         {
             return Err(Error::invalid_config(
                 "CORS rules need unique names, origins, operations and max age",

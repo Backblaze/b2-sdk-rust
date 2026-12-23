@@ -94,9 +94,7 @@ fn bucket_cors_r1_serde_roundtrip_v4_fixture() {
 #[tokio::test]
 async fn bucket_cors_r2_create_sends_rules() {
     let (client, mock) = setup().await;
-    let attrs = BucketCreate::default()
-        .with_cors_rules(vec![rule()])
-        .unwrap();
+    let attrs = BucketCreate::default().with_cors_rules(vec![rule()]);
     let bucket = client
         .buckets()
         .create("cors-demo", attrs)
@@ -122,9 +120,7 @@ async fn bucket_cors_r3_none_omits_key_and_keeps_rules() {
         .buckets()
         .create(
             "cors-keep",
-            BucketCreate::default()
-                .with_cors_rules(vec![rule()])
-                .unwrap(),
+            BucketCreate::default().with_cors_rules(vec![rule()]),
         )
         .await
         .unwrap()
@@ -145,9 +141,7 @@ async fn bucket_cors_r4_empty_vec_sends_empty_array() {
         .buckets()
         .create(
             "cors-clear",
-            BucketCreate::default()
-                .with_cors_rules(vec![rule()])
-                .unwrap(),
+            BucketCreate::default().with_cors_rules(vec![rule()]),
         )
         .await
         .unwrap()
@@ -156,7 +150,7 @@ async fn bucket_cors_r4_empty_vec_sends_empty_array() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default().with_cors_rules(vec![]).unwrap(),
+            BucketUpdate::default().with_cors_rules(vec![]),
         )
         .await
         .unwrap();
@@ -182,10 +176,12 @@ async fn bucket_cors_r5_invalid_rules_rejected_no_calls() {
         .map(|v| vec![v])
         .chain(std::iter::once(vec![valid.clone(), valid]))
     {
-        let create = BucketCreate {
-            cors_rules: Some(raw.clone()),
-            ..Default::default()
-        };
+        let rules: Vec<CorsRule> = raw
+            .into_iter()
+            .map(|rule| serde_json::from_value(rule).unwrap())
+            .collect();
+        let mut create = BucketCreate::default();
+        create.cors_rules = Some(rules.clone());
         let error = client
             .buckets()
             .create("existing-cors", create)
@@ -194,7 +190,7 @@ async fn bucket_cors_r5_invalid_rules_rejected_no_calls() {
         assert_eq!(error.kind(), ErrorKind::InvalidConfig);
         let update = {
             let mut update = BucketUpdate::default();
-            update.cors_rules = Some(raw);
+            update.cors_rules = Some(rules);
             update
         };
         let error = client.buckets().update(&id, update).await.unwrap_err();
@@ -226,12 +222,7 @@ async fn bucket_cors_r8_service_error_unchanged() {
     *mock.reject_update.lock().unwrap() = true;
     let err = client
         .buckets()
-        .update(
-            &id,
-            BucketUpdate::default()
-                .with_cors_rules(vec![rule()])
-                .unwrap(),
-        )
+        .update(&id, BucketUpdate::default().with_cors_rules(vec![rule()]))
         .await
         .unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Api);

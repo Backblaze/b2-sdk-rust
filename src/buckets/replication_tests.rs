@@ -20,13 +20,12 @@ fn replication_configuration_encodes_sides_and_validates_rule_limits() {
         }]},
         "asReplicationDestination":{"sourceToDestinationKeyMapping":{"source-key":"destination-key"}}
     });
-    let create = BucketCreate::default()
-        .with_replication_configuration(config.clone())
-        .unwrap();
-    let update = BucketUpdate::default()
-        .with_replication_configuration(config)
-        .unwrap();
-    assert_eq!(create.replication_configuration.as_ref(), Some(&expected));
+    let create = BucketCreate::default().with_replication_configuration(config.clone());
+    let update = BucketUpdate::default().with_replication_configuration(config);
+    assert_eq!(
+        encode_configuration(create.replication_configuration.clone().unwrap()).unwrap(),
+        expected
+    );
     assert_eq!(
         update.replication_configuration,
         create.replication_configuration
@@ -89,4 +88,26 @@ fn replication_read_hides_values_without_authority_and_rejects_invalid_shapes() 
         bucket.typed_replication_configuration().unwrap(),
         ReplicationRead::Visible(ReplicationConfiguration::default())
     );
+}
+
+#[test]
+fn replication_round_trip_retains_unknown_fields_at_every_level() {
+    let raw = json!({
+        "futureConfig": {"version": 2},
+        "asReplicationSource": {
+            "sourceApplicationKeyId": "source-key",
+            "futureSource": true,
+            "replicationRules": [{
+                "replicationRuleName": "backup", "destinationBucketId": "destination",
+                "fileNamePrefix": "", "includeExistingFiles": false, "isEnabled": true, "priority": 128,
+                "futureRule": ["value"]
+            }]
+        },
+        "asReplicationDestination": {
+            "sourceToDestinationKeyMapping": {"source-key": "destination-key"},
+            "futureDestination": null
+        }
+    });
+    let config: ReplicationConfiguration = serde_json::from_value(raw.clone()).unwrap();
+    assert_eq!(serde_json::to_value(config).unwrap(), raw);
 }

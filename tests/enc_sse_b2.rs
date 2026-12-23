@@ -99,35 +99,6 @@ fn bucket_default_encryption_envelope_parsing() {
     }
 }
 
-#[test]
-fn bucket_default_sse_b2_body_and_omission() {
-    use backblaze::buckets::{BucketCreate, BucketUpdate};
-    use backblaze::types::DefaultServerSideEncryption;
-    let create = BucketCreate {
-        default_server_side_encryption: Some(DefaultServerSideEncryption::sse_b2()),
-        ..Default::default()
-    };
-    assert_eq!(
-        serde_json::to_value(create).unwrap()["defaultServerSideEncryption"],
-        serde_json::json!({"mode":"SSE-B2","algorithm":"AES256"})
-    );
-    let update = {
-        let mut update = BucketUpdate::default();
-        update.default_server_side_encryption = Some(DefaultServerSideEncryption::sse_b2());
-        update
-    };
-    assert_eq!(
-        serde_json::to_value(update).unwrap()["defaultServerSideEncryption"],
-        serde_json::json!({"mode":"SSE-B2","algorithm":"AES256"})
-    );
-    assert!(
-        serde_json::to_value(BucketUpdate::default())
-            .unwrap()
-            .get("defaultServerSideEncryption")
-            .is_none()
-    );
-}
-
 #[cfg(all(feature = "unstable-data-plane", feature = "simulator"))]
 mod upload_contracts {
     use backblaze::transport::{BoxFuture, HttpTransport, RequestBody, Simulator, TransportError};

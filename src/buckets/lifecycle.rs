@@ -9,10 +9,10 @@
 //! use backblaze::buckets::{BucketCreate, BucketUpdate};
 //! use backblaze::buckets::lifecycle::LifecycleRule;
 //! let rule = LifecycleRule::new("logs/").with_days_from_hiding_to_deleting(Some(7));
-//! let create = BucketCreate::default().with_lifecycle_rules(vec![rule]).unwrap();
+//! let create = BucketCreate::default().with_lifecycle_rules(vec![rule]);
 //! let keep = BucketUpdate::default();
-//! let clear = BucketUpdate::default().with_lifecycle_rules(Vec::<LifecycleRule>::new()).unwrap();
-//! assert!(create.lifecycle_rules.is_some() && keep.lifecycle_rules.is_none() && clear.lifecycle_rules.unwrap().is_empty());
+//! let clear = BucketUpdate::default().with_lifecycle_rules(Vec::<LifecycleRule>::new());
+//! assert!(create.lifecycle_rules.is_some() && keep.lifecycle_rules.is_none() && clear.lifecycle_rules.unwrap().rules().is_empty());
 //! ```
 use crate::buckets::{Bucket, BucketCreate, BucketUpdate};
 use crate::error::Error;
@@ -156,7 +156,8 @@ impl LifecycleRule {
         self.days_from_starting_to_canceling_unfinished_large_files
     }
 }
-/// A typed list of lifecycle rules that retains unknown fields on each parsed rule.
+/// A typed list of lifecycle rules. Deserializing a JSON array retains unknown fields and explicit
+/// null day counts for subsequent requests.
 #[derive(Debug, Clone)]
 pub struct LifecycleRules {
     rules: Vec<LifecycleRule>,
@@ -166,7 +167,26 @@ impl From<Vec<LifecycleRule>> for LifecycleRules {
         Self { rules }
     }
 }
+impl<'de> Deserialize<'de> for LifecycleRules {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::from_values(Vec::<Value>::deserialize(deserializer)?)
+            .map_err(serde::de::Error::custom)
+    }
+}
 impl LifecycleRules {
+    fn from_values(values: impl IntoIterator<Item = Value>) -> Result<Self, serde_json::Error> {
+        let rules = values
+            .into_iter()
+            .map(|value| {
+                let null_days = DAY_FIELDS.map(|name| value.get(name) == Some(&Value::Null));
+                let mut rule: LifecycleRule = serde_json::from_value(value)?;
+                rule.null_days = null_days;
+                Ok(rule)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { rules })
+    }
+
     /// Return the rules in service order.
     pub fn rules(&self) -> &[LifecycleRule] {
         &self.rules
@@ -176,7 +196,7 @@ impl LifecycleRules {
     pub fn rules_mut(&mut self) -> &mut Vec<LifecycleRule> {
         &mut self.rules
     }
-    fn encode(self) -> Result<Vec<Value>, Error> {
+    pub(super) fn encode(self) -> Result<Vec<Value>, Error> {
         self.rules
             .into_iter()
             .map(|rule| {
@@ -197,41 +217,27 @@ impl LifecycleRules {
 }
 impl BucketCreate {
     /// Set all lifecycle rules. An empty prefix can delete data throughout the bucket.
-    pub fn with_lifecycle_rules(mut self, rules: impl Into<LifecycleRules>) -> Result<Self, Error> {
-        self.lifecycle_rules = Some(rules.into().encode()?);
-        Ok(self)
+    pub fn with_lifecycle_rules(mut self, rules: impl Into<LifecycleRules>) -> Self {
+        self.lifecycle_rules = Some(rules.into());
+        self
     }
 }
 impl BucketUpdate {
     /// Replace all lifecycle rules; an empty list clears them. An empty prefix matches all files.
-    pub fn with_lifecycle_rules(mut self, rules: impl Into<LifecycleRules>) -> Result<Self, Error> {
-        self.lifecycle_rules = Some(rules.into().encode()?);
-        Ok(self)
+    pub fn with_lifecycle_rules(mut self, rules: impl Into<LifecycleRules>) -> Self {
+        self.lifecycle_rules = Some(rules.into());
+        self
     }
 }
 impl Bucket {
     /// Parse rules, retaining unknown fields for subsequent updates.
     pub fn typed_lifecycle_rules(&self) -> Result<LifecycleRules, Error> {
-        let rules: Vec<LifecycleRule> = self
-            .lifecycle_rules
-            .iter()
-            .cloned()
-            .map(|value| {
-                let null_days = DAY_FIELDS.map(|name| value.get(name) == Some(&Value::Null));
-                let mut rule: LifecycleRule = serde_json::from_value(value).map_err(|_| {
-                    Error::serialization("invalid lifecycle rule in bucket response")
-                })?;
-                rule.null_days = null_days;
-                Ok::<_, Error>(rule)
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(LifecycleRules { rules })
+        LifecycleRules::from_values(self.lifecycle_rules.iter().cloned())
+            .map_err(|_| Error::serialization("invalid lifecycle rule in bucket response"))
     }
 }
-pub(super) fn validate_rules(rules: Option<&[Value]>) -> Result<(), Error> {
-    for value in rules.unwrap_or_default() {
-        let rule: LifecycleRule = serde_json::from_value(value.clone())
-            .map_err(|_| Error::invalid_config("invalid lifecycle rule"))?;
+pub(super) fn validate_rules(rules: Option<&LifecycleRules>) -> Result<(), Error> {
+    for rule in rules.into_iter().flat_map(LifecycleRules::rules) {
         let counts = [
             rule.days_from_uploading_to_hiding,
             rule.days_from_hiding_to_deleting,

@@ -2311,13 +2311,11 @@ async fn large_start_preserves_json_name_and_metadata_without_percent_encoding()
     .unwrap();
     let bucket = client
         .buckets()
-        .create(
-            "json-encoding-test",
-            backblaze::buckets::BucketCreate {
-                file_lock_enabled: Some(true),
-                ..Default::default()
-            },
-        )
+        .create("json-encoding-test", {
+            let mut create = backblaze::buckets::BucketCreate::default();
+            create.file_lock_enabled = Some(true);
+            create
+        })
         .await
         .unwrap()
         .bucket

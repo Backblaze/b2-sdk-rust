@@ -47,9 +47,9 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer `int
 ## Design
 
 `src/buckets/lifecycle.rs` defines a constructible `LifecycleRule` with `Option<u32>` day counts,
-and a `LifecycleRules` collection returned by `Bucket::typed_lifecycle_rules`. Existing raw
-`Vec<Value>` fields remain source-compatible. Typed create/update setters accept new or parsed
-collections. Each parsed rule retains its own unknown fields through edits; new rules start without them. Direct use of the raw field remains a caller-controlled compatibility path.
+and a `LifecycleRules` collection returned by `Bucket::typed_lifecycle_rules`. The typed
+create and update fields accept new or parsed collections. Each parsed rule retains its own
+unknown fields and explicit null day fields through edits. New rules start without them.
 Validation runs at the start of `create` and `update` before any transport call, including create's
 existence lookup. Public rustdoc explains the empty-prefix deletion risk and provides round-trip and
 keep/clear examples.

@@ -6,7 +6,7 @@ use backblaze::types::RetentionMode;
 use serde_json::json;
 
 #[test]
-fn bucket_default_lock_r2_serde_update_body_and_create_omits_retention() {
+fn bucket_default_lock_r2_retention_serde() {
     let retention =
         DefaultRetention::new(RetentionMode::Compliance, RetentionPeriod::Days(7)).unwrap();
     let value = json!({"mode":"compliance","period":{"duration":7,"unit":"days"}});
@@ -33,49 +33,57 @@ fn bucket_default_lock_r5_invalid_period_rejected() {
 
 use backblaze::buckets::default_lock::RetentionUpdate;
 use backblaze::buckets::{BucketCreate, BucketUpdate};
-#[test]
-fn bucket_default_lock_r1_create_sends_file_lock_enabled() {
-    let attrs = BucketCreate {
-        file_lock_enabled: Some(true),
-        ..Default::default()
-    };
-    let value = serde_json::to_value(attrs).unwrap();
-    assert_eq!(value["fileLockEnabled"], true);
-    assert!(value.get("defaultRetention").is_none());
-    let false_attrs = BucketCreate {
-        file_lock_enabled: Some(false),
-        ..Default::default()
-    };
-    assert!(
-        serde_json::to_value(false_attrs)
-            .unwrap()
-            .get("fileLockEnabled")
-            .is_none()
-    );
+#[tokio::test]
+async fn bucket_default_lock_r1_create_sends_file_lock_enabled() {
+    let (client, capture) = setup().await;
+    for (name, enabled) in [("lock-true", true), ("lock-false", false)] {
+        let mut attrs = BucketCreate::default();
+        attrs.file_lock_enabled = Some(enabled);
+        client.buckets().create(name, attrs).await.unwrap();
+        let calls = capture.calls.lock().unwrap();
+        let (endpoint, body) = calls.last().unwrap();
+        assert!(endpoint.ends_with("b2_create_bucket"));
+        assert_eq!(
+            body.get("fileLockEnabled"),
+            enabled.then_some(&serde_json::Value::Bool(true))
+        );
+        assert!(body.get("defaultRetention").is_none());
+    }
 }
-#[test]
-fn bucket_default_lock_r3_keep_omits_clear_sends_null_mode() {
-    let keep = serde_json::to_value(BucketUpdate::default()).unwrap();
-    assert!(keep.get("defaultRetention").is_none());
-    let clear = {
+
+#[tokio::test]
+async fn bucket_default_lock_r3_keep_omits_clear_sends_null_mode() {
+    let (client, capture) = setup().await;
+    let mut create = BucketCreate::default();
+    create.file_lock_enabled = Some(true);
+    let bucket = client
+        .buckets()
+        .create("lock-retention-wire", create)
+        .await
+        .unwrap()
+        .bucket;
+    let retention =
+        DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Years(2)).unwrap();
+    for (retention, expected) in [
+        (RetentionUpdate::Keep, None),
+        (
+            RetentionUpdate::Set(retention),
+            Some(json!({"mode":"governance","period":{"duration":2,"unit":"years"}})),
+        ),
+        (RetentionUpdate::Clear, Some(json!({"mode":null}))),
+    ] {
         let mut update = BucketUpdate::default();
-        update.default_retention = RetentionUpdate::Clear;
-        update
-    };
-    assert_eq!(
-        serde_json::to_value(clear).unwrap()["defaultRetention"],
-        json!({"mode":null})
-    );
-    let set = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Years(2)).unwrap();
-    let update = {
-        let mut update = BucketUpdate::default();
-        update.default_retention = RetentionUpdate::Set(set);
-        update
-    };
-    assert_eq!(
-        serde_json::to_value(update).unwrap()["defaultRetention"],
-        json!({"mode":"governance","period":{"duration":2,"unit":"years"}})
-    );
+        update.default_retention = retention;
+        client
+            .buckets()
+            .update(&bucket.bucket_id, update)
+            .await
+            .unwrap();
+        let calls = capture.calls.lock().unwrap();
+        let (endpoint, body) = calls.last().unwrap();
+        assert!(endpoint.ends_with("b2_update_bucket"));
+        assert_eq!(body.get("defaultRetention"), expected.as_ref());
+    }
 }
 
 #[test]
@@ -265,13 +273,11 @@ async fn object_lock_simulator_create_and_retention_updates() {
     let (client, capture) = setup().await;
     let created = client
         .buckets()
-        .create(
-            "lock-test",
-            BucketCreate {
-                file_lock_enabled: Some(true),
-                ..Default::default()
-            },
-        )
+        .create("lock-test", {
+            let mut create = BucketCreate::default();
+            create.file_lock_enabled = Some(true);
+            create
+        })
         .await
         .unwrap()
         .bucket;
@@ -325,13 +331,11 @@ async fn bucket_default_lock_r6_no_disable_and_locked_update_omits_flag() {
     let (client, capture) = setup().await;
     let locked = client
         .buckets()
-        .create(
-            "already-locked",
-            BucketCreate {
-                file_lock_enabled: Some(true),
-                ..Default::default()
-            },
-        )
+        .create("already-locked", {
+            let mut create = BucketCreate::default();
+            create.file_lock_enabled = Some(true);
+            create
+        })
         .await
         .unwrap()
         .bucket;

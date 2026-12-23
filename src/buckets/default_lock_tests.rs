@@ -8,23 +8,11 @@ fn retention_updates_distinguish_keep_clear_and_a_valid_setting() {
         DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(7)).unwrap();
     assert_eq!(retention.mode(), &RetentionMode::Governance);
     assert_eq!(retention.period(), &RetentionPeriod::Days(7));
-    assert_eq!(
-        serde_json::to_value(RetentionUpdate::Keep).unwrap(),
-        json!(null)
-    );
-    assert_eq!(
-        serde_json::to_value(RetentionUpdate::Clear).unwrap(),
-        json!({"mode": null})
-    );
+    assert!(RetentionUpdate::Keep.is_keep());
+    assert!(!RetentionUpdate::Clear.is_keep());
     let update = RetentionUpdate::Set(retention);
     assert!(!update.is_keep());
     assert!(validate_update(&update).is_ok());
-    assert_eq!(
-        serde_json::to_value(update).unwrap(),
-        json!({
-            "mode": "governance", "period": {"unit": "days", "duration": 7}
-        })
-    );
     let invalid =
         DefaultRetention::new(RetentionMode::Compliance, RetentionPeriod::Years(0)).unwrap_err();
     assert_eq!(invalid.kind(), crate::ErrorKind::InvalidConfig);

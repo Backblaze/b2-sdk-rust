@@ -98,3 +98,12 @@ fn bucket_update_default_supports_public_field_assignment() {
         assert_eq!(update.file_lock_enabled, Some(true));
     }
 }
+
+#[cfg(feature = "unstable-data-plane")]
+#[test]
+fn bucket_request_parameters_are_not_serializable() {
+    let cases = trybuild::TestCases::new();
+    cases.compile_fail("tests/ui/bucket_create_serialize.rs");
+    cases.compile_fail("tests/ui/bucket_update_serialize.rs");
+    cases.compile_fail("tests/ui/retention_update_serialize.rs");
+}

@@ -1,0 +1,7 @@
+kind: Changed
+body: |-
+  **Breaking:** Bucket create and update parameters use typed CORS, lifecycle and replication settings. Pass typed rules or parse existing JSON with `serde_json::from_value` (decode the lifecycle array into `LifecycleRules` to retain explicit nulls). Remove `?` or `.unwrap()` after `with_cors_rules`, `with_lifecycle_rules` and `with_replication_configuration`; the operations validate before sending.
+  Build `BucketCreate` with `default()` and field assignment. `BucketCreate`, `BucketUpdate` and `RetentionUpdate` no longer implement `Serialize`; keep a separate serializable type for stored settings. `DefaultRetention` still supports serialization.
+  Enable `unstable-data-plane` (on by default) for CORS, lifecycle, replication and Object Lock enablement fields on both types.
+  Include `isEnabled` and `priority` in parsed replication rules. Missing values decode and send as `false` and `0`. `ReplicationRule::new` defaults to `true` and `128`.
+time: 2026-12-23T16:15:00Z
