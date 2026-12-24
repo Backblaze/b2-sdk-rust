@@ -88,6 +88,7 @@ fn session_file_load_errors_keep_their_reasons() {
     for (document, expected) in [
         ("not JSON", "invalid JSON"),
         (r#"{"version":2,"other":"\ud800"}"#, "invalid JSON"),
+        (r#"{"version":1,"other":"\ud800"}"#, "invalid JSON"),
         (r#"{"version":1,"accountId":"\ud800"}"#, "invalid JSON"),
         (r#"{"version":1,"other":1e1000}"#, "invalid JSON"),
         (deep_document.as_str(), "invalid JSON"),
@@ -114,6 +115,46 @@ fn session_file_load_errors_keep_their_reasons() {
             other => panic!("expected an invalid document for {document}, got {other:?}"),
         }
     }
+}
+
+#[test]
+fn session_read_retries_interrupted_and_returns_other_errors() {
+    use std::io::{Cursor, Error, ErrorKind, Read};
+
+    struct InterruptedOnce {
+        interrupted: bool,
+        data: Cursor<&'static [u8]>,
+    }
+    impl Read for InterruptedOnce {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(ErrorKind::Interrupted.into());
+            }
+            self.data.read(buffer)
+        }
+    }
+
+    let reader = InterruptedOnce {
+        interrupted: false,
+        data: Cursor::new(b"session bytes"),
+    };
+    assert_eq!(
+        &**super::read_document_bytes(reader).unwrap(),
+        b"session bytes"
+    );
+
+    struct ErrorReader;
+    impl Read for ErrorReader {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(Error::from(ErrorKind::PermissionDenied))
+        }
+    }
+    let error_reader = ErrorReader;
+    assert!(matches!(
+        super::read_document_bytes(error_reader),
+        Err(super::SessionStoreError::Io(error)) if error.kind() == ErrorKind::PermissionDenied
+    ));
 }
 
 #[test]
