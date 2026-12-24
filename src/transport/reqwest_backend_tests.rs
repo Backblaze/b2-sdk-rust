@@ -383,7 +383,10 @@ async fn raw_headers_with_byte_progress_outlast_transfer_idle_budget() {
     });
     let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
-        .timeout_transfer(std::time::Duration::from_millis(50))
+        // Sized well above the 10ms byte cadence so a CI scheduling stall between
+        // header bytes cannot spuriously trip the idle timer. The ~550ms transfer
+        // still outlasts this budget, so without per-byte renewal it would time out.
+        .timeout_transfer(std::time::Duration::from_millis(250))
         .build()
         .unwrap();
     let request = http::Request::get(format!("http://{address}/file/bucket/name"))
