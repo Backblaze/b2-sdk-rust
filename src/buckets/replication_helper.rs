@@ -13,7 +13,7 @@ use crate::buckets::replication::{
     ReplicationConfiguration, ReplicationDestination, ReplicationRead, ReplicationRule,
     ReplicationSource,
 };
-use crate::buckets::{Bucket, BucketUpdate, BucketsClient};
+use crate::buckets::{Bucket, BucketsClient, UpdateRequest};
 use crate::error::{Error, ErrorKind};
 use crate::types::BucketId;
 use sha1::{Digest, Sha1};
@@ -197,24 +197,24 @@ pub async fn setup_replication(
             );
     }
     if destination_changed {
-        let mut update = {
-            let mut update = BucketUpdate::default();
-            update.replication_configuration =
-                Some(serde_json::json!({"asReplicationDestination":destination_side}));
-            update
+        let update = UpdateRequest {
+            replication_configuration: Some(
+                serde_json::json!({"asReplicationDestination":destination_side}),
+            ),
+            if_revision_is: Some(destination_bucket.revision),
+            ..Default::default()
         };
-        update.if_revision_is = Some(destination_bucket.revision);
-        destination_client.update(destination_id, update).await?;
+        destination_client
+            .update_request(destination_id, update)
+            .await?;
     }
     if source_changed {
-        let mut update = {
-            let mut update = BucketUpdate::default();
-            update.replication_configuration =
-                Some(serde_json::json!({"asReplicationSource":source_side}));
-            update
+        let update = UpdateRequest {
+            replication_configuration: Some(serde_json::json!({"asReplicationSource":source_side})),
+            if_revision_is: Some(source_bucket.revision),
+            ..Default::default()
         };
-        update.if_revision_is = Some(source_bucket.revision);
-        if let Err(error) = source_client.update(source_id, update).await {
+        if let Err(error) = source_client.update_request(source_id, update).await {
             if destination_changed {
                 return Err(Error::new(
                     ErrorKind::ReplicationPartial,

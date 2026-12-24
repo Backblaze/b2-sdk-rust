@@ -87,9 +87,7 @@ fn bucket_lifecycle_r1_serde_roundtrip_v4_fixture() {
 #[tokio::test]
 async fn bucket_lifecycle_r2_create_sends_rules() {
     let (client, mock) = setup().await;
-    let attrs = BucketCreate::default()
-        .with_lifecycle_rules(vec![rule()])
-        .unwrap();
+    let attrs = BucketCreate::default().with_lifecycle_rules(vec![rule()]);
     let bucket = client
         .buckets()
         .create("lifecycle-create", attrs)
@@ -115,9 +113,7 @@ async fn bucket_lifecycle_r3_none_keeps_and_r4_empty_clears() {
         .buckets()
         .create(
             "lifecycle-keep",
-            BucketCreate::default()
-                .with_lifecycle_rules(vec![rule()])
-                .unwrap(),
+            BucketCreate::default().with_lifecycle_rules(vec![rule()]),
         )
         .await
         .unwrap()
@@ -142,9 +138,7 @@ async fn bucket_lifecycle_r3_none_keeps_and_r4_empty_clears() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default()
-                .with_lifecycle_rules(Vec::<LifecycleRule>::new())
-                .unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(Vec::<LifecycleRule>::new()),
         )
         .await
         .unwrap();
@@ -164,10 +158,9 @@ async fn bucket_lifecycle_r5_invalid_rules_rejected_no_calls() {
         json!({"fileNamePrefix":"x","daysFromHidingToDeleting":0}),
         json!({"fileNamePrefix":"x","daysFromStartingToCancelingUnfinishedLargeFiles":0}),
     ] {
-        let attrs = BucketCreate {
-            lifecycle_rules: Some(vec![raw.clone()]),
-            ..Default::default()
-        };
+        let rule: LifecycleRule = serde_json::from_value(raw).unwrap();
+        let mut attrs = BucketCreate::default();
+        attrs.lifecycle_rules = Some(vec![rule.clone()].into());
         assert_eq!(
             client
                 .buckets()
@@ -179,7 +172,7 @@ async fn bucket_lifecycle_r5_invalid_rules_rejected_no_calls() {
         );
         let attrs = {
             let mut update = BucketUpdate::default();
-            update.lifecycle_rules = Some(vec![raw]);
+            update.lifecycle_rules = Some(vec![rule].into());
             update
         };
         assert_eq!(
@@ -214,9 +207,7 @@ async fn bucket_lifecycle_r7_duplicate_prefixes_keep_order() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_lifecycle_rules(vec![first, second])
-                .unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(vec![first, second]),
         )
         .await
         .unwrap();
@@ -234,9 +225,7 @@ async fn bucket_lifecycle_r8_service_error_unchanged() {
         .buckets()
         .update(
             &id,
-            BucketUpdate::default()
-                .with_lifecycle_rules(vec![rule()])
-                .unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(vec![rule()]),
         )
         .await
         .unwrap_err();
@@ -250,10 +239,10 @@ async fn bucket_lifecycle_r9_unchanged_and_changed_preserve_unknown_members() {
     let raw = json!({"fileNamePrefix":"logs/","daysFromHidingToDeleting":1,"futurePolicy":"keep"});
     let neighbor =
         json!({"fileNamePrefix":"other/","daysFromHidingToDeleting":2,"futureNeighbor":"kept"});
-    let attrs = BucketCreate {
-        lifecycle_rules: Some(vec![raw.clone(), neighbor.clone()]),
-        ..Default::default()
-    };
+    let attrs = BucketCreate::default().with_lifecycle_rules(vec![
+        serde_json::from_value::<LifecycleRule>(raw.clone()).unwrap(),
+        serde_json::from_value::<LifecycleRule>(neighbor.clone()).unwrap(),
+    ]);
     let bucket = client
         .buckets()
         .create("lifecycle-unknown", attrs)
@@ -265,9 +254,7 @@ async fn bucket_lifecycle_r9_unchanged_and_changed_preserve_unknown_members() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default()
-                .with_lifecycle_rules(parsed.clone())
-                .unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(parsed.clone()),
         )
         .await
         .unwrap();
@@ -283,9 +270,7 @@ async fn bucket_lifecycle_r9_unchanged_and_changed_preserve_unknown_members() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default()
-                .with_lifecycle_rules(changed)
-                .unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(changed),
         )
         .await
         .unwrap();
@@ -303,10 +288,8 @@ async fn bucket_lifecycle_changed_list_keeps_unknown_members() {
         .buckets()
         .create(
             "lifecycle-add",
-            BucketCreate {
-                lifecycle_rules: Some(vec![raw]),
-                ..Default::default()
-            },
+            BucketCreate::default()
+                .with_lifecycle_rules(vec![serde_json::from_value::<LifecycleRule>(raw).unwrap()]),
         )
         .await
         .unwrap()
@@ -319,7 +302,7 @@ async fn bucket_lifecycle_changed_list_keeps_unknown_members() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default().with_lifecycle_rules(rules).unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(rules),
         )
         .await
         .unwrap();
@@ -341,10 +324,7 @@ async fn bucket_lifecycle_rule_count_limit_is_enforced_by_service() {
         .collect();
     let error = client
         .buckets()
-        .update(
-            &id,
-            BucketUpdate::default().with_lifecycle_rules(rules).unwrap(),
-        )
+        .update(&id, BucketUpdate::default().with_lifecycle_rules(rules))
         .await
         .unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Api);
@@ -365,13 +345,13 @@ async fn bucket_lifecycle_removed_and_new_rules_keep_their_own_fields() {
         .buckets()
         .create(
             "lifecycle-replace",
-            BucketCreate {
-                lifecycle_rules: Some(vec![
-                    json!({"fileNamePrefix":"a/","daysFromHidingToDeleting":1,"futureA":"a"}),
-                    json!({"fileNamePrefix":"b/","daysFromHidingToDeleting":2,"futureB":"b"}),
-                ]),
-                ..Default::default()
-            },
+            BucketCreate::default().with_lifecycle_rules(
+                serde_json::from_value::<Vec<LifecycleRule>>(json!([
+                    {"fileNamePrefix":"a/","daysFromHidingToDeleting":1,"futureA":"a"},
+                    {"fileNamePrefix":"b/","daysFromHidingToDeleting":2,"futureB":"b"},
+                ]))
+                .unwrap(),
+            ),
         )
         .await
         .unwrap()
@@ -385,7 +365,7 @@ async fn bucket_lifecycle_removed_and_new_rules_keep_their_own_fields() {
         .buckets()
         .update(
             &bucket.bucket_id,
-            BucketUpdate::default().with_lifecycle_rules(rules).unwrap(),
+            BucketUpdate::default().with_lifecycle_rules(rules),
         )
         .await
         .unwrap();

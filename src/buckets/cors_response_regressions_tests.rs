@@ -40,16 +40,14 @@ fn cors_rules_use_the_same_wire_shape_on_create_and_update() {
     assert_eq!(rule.max_age_seconds(), Some(60));
     let create = BucketCreate::default()
         .with_cors_rules(vec![rule.clone()])
-        .unwrap()
         .cors_rules
         .unwrap();
     let update = BucketUpdate::default()
         .with_cors_rules(vec![rule])
-        .unwrap()
         .cors_rules
         .unwrap();
     assert_eq!(
-        create,
+        encode_rules(create.clone()).unwrap(),
         [json!({
             "corsRuleName":"web", "allowedOrigins":["https://example.invalid"],
             "allowedOperations":["b2_download_file_by_name"], "allowedHeaders":["X-Bz-File-Name"],
@@ -72,24 +70,21 @@ fn rule() -> Value {
 }
 
 #[test]
-fn malformed_headers_report_field_path_for_response_and_validation() {
+fn malformed_headers_report_field_path_for_response() {
     let mut value = rule();
     value["allowedHeaders"] = json!(7);
     let mut bucket: Bucket =
         serde_json::from_str(include_str!("../../tests/fixtures/v4/create_bucket.json")).unwrap();
-    bucket.cors_rules = vec![value.clone()];
-    let response_error = bucket.typed_cors_rules().unwrap_err().to_string();
-    let validation_error = validate_rules(Some(&[value])).unwrap_err().to_string();
-    for error in [response_error, validation_error] {
-        assert!(
-            error.contains("allowedHeaders"),
-            "missing field path: {error}"
-        );
-        assert!(
-            error.contains("invalid type"),
-            "missing serde reason: {error}"
-        );
-    }
+    bucket.cors_rules = vec![value];
+    let error = bucket.typed_cors_rules().unwrap_err().to_string();
+    assert!(
+        error.contains("allowedHeaders"),
+        "missing field path: {error}"
+    );
+    assert!(
+        error.contains("invalid type"),
+        "missing serde reason: {error}"
+    );
 }
 
 #[test]

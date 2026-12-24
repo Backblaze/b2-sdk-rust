@@ -50,9 +50,10 @@ requirement); Rust-specific choices are verified as described by each requiremen
 `src/buckets/replication.rs` defines constructible, documented non-exhaustive types. A rule
 constructor takes a name and destination ID, defaults to enabled with priority 128, an empty
 prefix and `includeExistingFiles = false`, and exposes setters for the remaining fields. Source,
-destination and configuration types also have constructors. Existing raw response and create
-fields remain usable, with typed accessors and setters layered on top. A typed response distinguishes
-absent, hidden and visible configurations.
+destination and configuration types also have constructors. Create and update take a typed
+`ReplicationConfiguration`, and all four replication types retain unmodeled members when
+deserialized. The typed accessor distinguishes absent, hidden and visible configurations from
+the raw response.
 
 Partial updates re-read the bucket with `b2_list_buckets` filtered by bucket ID, merge the omitted
 side, and use the observed revision when the caller has not supplied one. An authorized null or absent

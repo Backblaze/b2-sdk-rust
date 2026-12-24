@@ -219,13 +219,11 @@ async fn run_fixture_case(client: &Client, name: &str, case: FixtureCase) -> Fix
     }
     let created = timeout(
         FIXTURE_TIMEOUT,
-        client.buckets().create(
-            name,
-            BucketCreate {
-                file_lock_enabled: matches!(case, FixtureCase::Retention).then_some(true),
-                ..BucketCreate::default()
-            },
-        ),
+        client.buckets().create(name, {
+            let mut create = BucketCreate::default();
+            create.file_lock_enabled = matches!(case, FixtureCase::Retention).then_some(true);
+            create
+        }),
     )
     .await;
     let test_result = match created {

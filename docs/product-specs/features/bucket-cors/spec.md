@@ -48,10 +48,10 @@ disagree, the Core SDKs page wins. Wire shapes were verified against blazer [bla
 
 `src/buckets/cors.rs` defines documented `CorsRule` and `CorsOperation` types behind the
 `unstable-data-plane` feature. Constructors accept name, origins, operations and max age; setters
-cover optional headers. `Other(String)` round-trips an unknown operation verbatim. Existing raw
-`Vec<Value>` request and response fields remain available. Typed `with_cors_rules` helpers encode
-rules into the existing request fields, and a typed bucket accessor parses the response while
-preserving unknown members. Both `create` and `update` validate the full raw rule list before any
+cover optional headers. `Other(String)` round-trips an unknown operation verbatim. Create and
+update accept typed CORS rules directly or through infallible `with_cors_rules` setters. A typed
+bucket accessor parses the raw response while preserving unknown members. Both `create` and
+`update` validate the typed rule list before any
 transport request, including the create existence lookup. A public rustdoc example demonstrates
 construction, keep versus clear, unknown operations and `InvalidConfig`.
 

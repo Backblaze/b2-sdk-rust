@@ -2,6 +2,7 @@
 //! Replication setup contracts through the public API and simulator.
 #![allow(clippy::field_reassign_with_default)]
 
+use backblaze::buckets::replication::ReplicationConfiguration;
 use backblaze::buckets::replication_helper::{ReplicationOptions, setup_replication};
 use backblaze::transport::{BoxFuture, HttpTransport, Simulator, TransportError};
 use backblaze::{Client, ClientOptions};
@@ -213,7 +214,8 @@ async fn bucket_replication_helper_r2_preserves_rules_and_idempotent() {
         .buckets()
         .update(&source, {
             let mut update = BucketUpdate::default();
-            update.replication_configuration = Some(source_config);
+            update.replication_configuration =
+                Some(serde_json::from_value::<ReplicationConfiguration>(source_config).unwrap());
             update
         })
         .await
@@ -281,7 +283,8 @@ async fn bucket_replication_helper_r3_preserves_mappings_and_conflicts() {
         .buckets()
         .update(&destination, {
             let mut update = BucketUpdate::default();
-            update.replication_configuration = Some(mapping);
+            update.replication_configuration =
+                Some(serde_json::from_value::<ReplicationConfiguration>(mapping).unwrap());
             update
         })
         .await
@@ -399,12 +402,13 @@ async fn bucket_replication_helper_r8_status_disabled_hidden_unauthorized() {
             .unwrap()
             .is_empty()
     );
-    let config = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"disabled","destinationBucketId":"other","isEnabled":false}]}});
+    let config = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"disabled","destinationBucketId":"other","fileNamePrefix":"","includeExistingFiles":false,"isEnabled":false,"priority":0}]}});
     client
         .buckets()
         .update(&bucket, {
             let mut update = BucketUpdate::default();
-            update.replication_configuration = Some(config);
+            update.replication_configuration =
+                Some(serde_json::from_value::<ReplicationConfiguration>(config).unwrap());
             update
         })
         .await
@@ -658,12 +662,13 @@ async fn replication_helper_priority_adds_five_and_saturates() {
         let (client, capture) = setup().await;
         let source = capture.simulator.seed("helper-priority-source");
         let destination = capture.simulator.seed("helper-priority-destination");
-        let raw = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"existing","destinationBucketId":"other","isEnabled":true,"priority":old}]}});
+        let raw = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"existing","destinationBucketId":"other","fileNamePrefix":"","includeExistingFiles":false,"isEnabled":true,"priority":old}]}});
         client
             .buckets()
             .update(&source, {
                 let mut update = BucketUpdate::default();
-                update.replication_configuration = Some(raw);
+                update.replication_configuration =
+                    Some(serde_json::from_value::<ReplicationConfiguration>(raw).unwrap());
                 update
             })
             .await
@@ -696,12 +701,13 @@ async fn replication_helper_conflicting_named_rule_and_third_rule_send_no_update
         let (client, capture) = setup().await;
         let source = capture.simulator.seed("helper-rule-conflict-source");
         let destination = capture.simulator.seed("helper-rule-conflict-destination");
-        let raw = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"same","destinationBucketId":destination.as_str(),"fileNamePrefix":if disabled { "" } else { "old/" },"isEnabled":!disabled,"priority":128}]}});
+        let raw = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[{"replicationRuleName":"same","destinationBucketId":destination.as_str(),"fileNamePrefix":if disabled { "" } else { "old/" },"includeExistingFiles":false,"isEnabled":!disabled,"priority":128}]}});
         client
             .buckets()
             .update(&source, {
                 let mut update = BucketUpdate::default();
-                update.replication_configuration = Some(raw);
+                update.replication_configuration =
+                    Some(serde_json::from_value::<ReplicationConfiguration>(raw).unwrap());
                 update
             })
             .await
@@ -733,13 +739,14 @@ async fn replication_helper_conflicting_named_rule_and_third_rule_send_no_update
     let (client, capture) = setup().await;
     let source = capture.simulator.seed("helper-full-source");
     let destination = capture.simulator.seed("helper-full-destination");
-    let rule = json!({"replicationRuleName":"a","destinationBucketId":"other","isEnabled":true});
+    let rule = json!({"replicationRuleName":"a","destinationBucketId":"other","fileNamePrefix":"","includeExistingFiles":false,"isEnabled":true,"priority":0});
     let raw = json!({"asReplicationSource":{"sourceApplicationKeyId":"key","replicationRules":[rule.clone(),rule]}});
     client
         .buckets()
         .update(&source, {
             let mut update = BucketUpdate::default();
-            update.replication_configuration = Some(raw);
+            update.replication_configuration =
+                Some(serde_json::from_value::<ReplicationConfiguration>(raw).unwrap());
             update
         })
         .await

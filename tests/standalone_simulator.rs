@@ -509,13 +509,11 @@ async fn customer_encryption_and_legal_hold() {
         .run(|fixture| {
             Box::pin(async move {
                 let bucket = fixture
-                    .create_bucket(
-                        &unique_name(),
-                        BucketCreate {
-                            file_lock_enabled: Some(true),
-                            ..BucketCreate::default()
-                        },
-                    )
+                    .create_bucket(&unique_name(), {
+                        let mut create = BucketCreate::default();
+                        create.file_lock_enabled = Some(true);
+                        create
+                    })
                     .await;
                 let files = client.files();
                 let name = "protected.txt";

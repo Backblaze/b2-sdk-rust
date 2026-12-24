@@ -11,7 +11,8 @@
 //! use backblaze::buckets::default_lock::{DefaultRetention, RetentionPeriod, RetentionUpdate};
 //! use backblaze::types::RetentionMode;
 //! // Create with Object Lock enabled; submit the retention in a later update.
-//! let create = BucketCreate { file_lock_enabled: Some(true), ..Default::default() };
+//! let mut create = BucketCreate::default();
+//! create.file_lock_enabled = Some(true);
 //! let retention = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(7))?;
 //! let mut set = BucketUpdate::default();
 //! set.default_retention = RetentionUpdate::Set(retention);
@@ -87,13 +88,14 @@ impl RetentionUpdate {
         matches!(self, Self::Keep)
     }
 }
-impl Serialize for RetentionUpdate {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            Self::Keep => serializer.serialize_none(),
-            Self::Set(value) => value.serialize(serializer),
-            Self::Clear => serde_json::json!({"mode":null}).serialize(serializer),
-        }
+pub(super) fn serialize_update<S: serde::Serializer>(
+    update: &RetentionUpdate,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match update {
+        RetentionUpdate::Keep => serializer.serialize_none(),
+        RetentionUpdate::Set(value) => value.serialize(serializer),
+        RetentionUpdate::Clear => serde_json::json!({"mode":null}).serialize(serializer),
     }
 }
 pub(super) fn validate_update(value: &RetentionUpdate) -> Result<(), Error> {
@@ -158,7 +160,7 @@ impl crate::buckets::BucketsClient {
     pub(super) async fn prepare_file_lock(
         &self,
         id: &crate::types::BucketId,
-        update: &mut crate::buckets::BucketUpdate,
+        update: &mut super::UpdateRequest,
     ) -> Result<(), Error> {
         if update.file_lock_enabled != Some(true) {
             return Ok(());

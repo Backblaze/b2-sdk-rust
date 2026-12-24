@@ -6,7 +6,7 @@ use super::*;
 use crate::client::ClientOptions;
 use crate::transport::{BoxFuture, HttpTransport, TransportError};
 use http::{Request, Response, StatusCode};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -106,7 +106,7 @@ async fn invalid_bucket_configuration_is_rejected_before_any_request() {
     )
     .await;
     let attrs = BucketCreate {
-        replication_configuration: Some(json!({})),
+        replication_configuration: Some(replication::ReplicationConfiguration::default()),
         ..Default::default()
     };
     let error = buckets.create("example-bucket", attrs).await.unwrap_err();
@@ -257,24 +257,33 @@ fn single_field_updates() -> Vec<(&'static str, BucketUpdate, Value)> {
             },
             json!({"a": "b"}),
         ),
+        #[cfg(feature = "unstable-data-plane")]
         (
             "corsRules",
             {
                 let mut update = BucketUpdate::default();
-                update.cors_rules = Some(vec![
-                    json!({"corsRuleName": "validrule", "allowedOrigins": ["https"], "allowedOperations": ["b2_download_file_by_name"], "maxAgeSeconds": 60}),
-                ]);
+                update.cors_rules = Some(vec![cors::CorsRule::new(
+                    "validrule",
+                    vec!["https".into()],
+                    vec![cors::CorsOperation::DownloadByName],
+                    60,
+                )]);
                 update
             },
             json!([{"corsRuleName": "validrule", "allowedOrigins": ["https"], "allowedOperations": ["b2_download_file_by_name"], "maxAgeSeconds": 60}]),
         ),
+        #[cfg(feature = "unstable-data-plane")]
         (
             "lifecycleRules",
             {
                 let mut update = BucketUpdate::default();
-                update.lifecycle_rules = Some(vec![
-                    json!({"fileNamePrefix": "", "daysFromHidingToDeleting": 1}),
-                ]);
+                update.lifecycle_rules = Some(
+                    vec![
+                        lifecycle::LifecycleRule::new("")
+                            .with_days_from_hiding_to_deleting(Some(1)),
+                    ]
+                    .into(),
+                );
                 update
             },
             json!([{"fileNamePrefix": "", "daysFromHidingToDeleting": 1}]),
@@ -306,6 +315,7 @@ async fn bucket_crud_r5_single_field_update_table() {
     }
 }
 
+#[cfg(feature = "unstable-data-plane")]
 #[tokio::test]
 async fn bucket_crud_r6_none_omits_some_empty_clears() {
     let (b, m) = setup(MASTER, &[(200, CREATE), (200, CREATE)]).await;
@@ -318,7 +328,7 @@ async fn bucket_crud_r6_none_omits_some_empty_clears() {
         let mut update = BucketUpdate::default();
         update.bucket_info = Some(BTreeMap::new());
         update.cors_rules = Some(vec![]);
-        update.lifecycle_rules = Some(vec![]);
+        update.lifecycle_rules = Some(vec![].into());
         update
     };
     b.update(&id(), clear).await.unwrap();
@@ -409,4 +419,230 @@ async fn bucket_crud_r10_master_key_sends_one_unfiltered_request() {
     b.list(&BucketFilter::default()).await.unwrap();
     assert_eq!(calls(&m).len(), 1);
     assert!(calls(&m)[0].1.get("bucketId").is_none());
+}
+
+// Compare captured bodies with the b2_create_bucket and b2_update_bucket request tables.
+// These tests characterize SDK output; they do not show that B2 accepts the bodies.
+#[tokio::test]
+async fn create_request_json() {
+    let (b, m) = setup(MASTER, &[(200, EMPTY_LIST), (200, CREATE)]).await;
+    b.create("example-bucket", BucketCreate::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        calls(&m)[1],
+        (
+            "b2_create_bucket".into(),
+            json!({
+                "accountId": "0123456789ab", "bucketName": "example-bucket", "bucketType": "allPrivate"
+            })
+        )
+    );
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn create_settings_request_json() {
+    let (b, m) = setup(MASTER, &[(200, EMPTY_LIST), (200, CREATE)]).await;
+    let mut attrs = BucketCreate::default();
+    attrs.file_lock_enabled = Some(false);
+    attrs.cors_rules = Some(vec![]);
+    attrs.lifecycle_rules = Some(vec![].into());
+    b.create("example-bucket", attrs).await.unwrap();
+    assert_eq!(
+        calls(&m)[1],
+        (
+            "b2_create_bucket".into(),
+            json!({
+                "accountId": "0123456789ab", "bucketName": "example-bucket", "bucketType": "allPrivate",
+                "corsRules": [], "lifecycleRules": []
+            })
+        )
+    );
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn update_settings_request_json() {
+    use default_lock::{DefaultRetention, RetentionPeriod, RetentionUpdate};
+
+    let (b, m) = setup(MASTER, &[(200, CREATE), (200, CREATE), (200, CREATE)]).await;
+    let mut keep = BucketUpdate::default();
+    keep.file_lock_enabled = Some(false);
+    keep.cors_rules = Some(vec![]);
+    keep.lifecycle_rules = Some(vec![].into());
+    b.update(&id(), keep).await.unwrap();
+
+    let mut set = BucketUpdate::default();
+    let mut response: ListBucketsResponse = serde_json::from_str(LIST_ONE).unwrap();
+    let bucket = &mut response.buckets[0];
+    bucket.lifecycle_rules = vec![json!({
+        "fileNamePrefix": "backup/", "daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": null
+    })];
+    set.lifecycle_rules = Some(bucket.typed_lifecycle_rules().unwrap());
+    set.default_retention = RetentionUpdate::Set(
+        DefaultRetention::new(
+            crate::types::RetentionMode::Governance,
+            RetentionPeriod::Days(7),
+        )
+        .unwrap(),
+    );
+    set.if_revision_is = Some(4);
+    set.replication_configuration = Some(serde_json::from_value(json!({
+        "asReplicationSource": {
+            "sourceApplicationKeyId": "source-key",
+            "replicationRules": [{
+                "replicationRuleName": "backup", "destinationBucketId": "destination",
+                "fileNamePrefix": "", "includeExistingFiles": false, "isEnabled": true, "priority": 128
+            }]
+        },
+        "asReplicationDestination": {"sourceToDestinationKeyMapping": {"source-key": "destination-key"}}
+    })).unwrap());
+    b.update(&id(), set).await.unwrap();
+
+    let mut clear = BucketUpdate::default();
+    clear.default_retention = RetentionUpdate::Clear;
+    b.update(&id(), clear).await.unwrap();
+
+    assert_eq!(
+        calls(&m),
+        [
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "corsRules": [], "lifecycleRules": []
+                })
+            ),
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "ifRevisionIs": 4,
+                    "lifecycleRules": [{
+                        "fileNamePrefix": "backup/", "daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": null
+                    }],
+                    "defaultRetention": {"mode": "governance", "period": {"unit": "days", "duration": 7}},
+                    "replicationConfiguration": {
+                        "asReplicationSource": {
+                            "sourceApplicationKeyId": "source-key",
+                            "replicationRules": [{
+                                "replicationRuleName": "backup", "destinationBucketId": "destination",
+                                "fileNamePrefix": "", "includeExistingFiles": false, "isEnabled": true, "priority": 128
+                            }]
+                        },
+                        "asReplicationDestination": {"sourceToDestinationKeyMapping": {"source-key": "destination-key"}}
+                    }
+                })
+            ),
+            (
+                "b2_update_bucket".into(),
+                json!({
+                    "accountId": "0123456789ab", "bucketId": "4a48fe8875c6214145260818",
+                    "defaultRetention": {"mode": null}
+                })
+            ),
+        ]
+    );
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[test]
+fn cors_builders_chain_on_create_and_update() {
+    let create = BucketCreate::default()
+        .with_cors_rules(vec![])
+        .with_cors_rules(vec![]);
+    let update = BucketUpdate::default()
+        .with_cors_rules(vec![])
+        .with_cors_rules(vec![]);
+    assert!(create.cors_rules.unwrap().is_empty());
+    assert!(update.cors_rules.unwrap().is_empty());
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[test]
+fn lifecycle_builders_chain_on_create_and_update() {
+    let create = BucketCreate::default()
+        .with_lifecycle_rules(vec![])
+        .with_lifecycle_rules(vec![]);
+    let update = BucketUpdate::default()
+        .with_lifecycle_rules(vec![])
+        .with_lifecycle_rules(vec![]);
+    assert!(create.lifecycle_rules.unwrap().rules().is_empty());
+    assert!(update.lifecycle_rules.unwrap().rules().is_empty());
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[test]
+fn replication_builders_chain_on_create_and_update() {
+    use replication::ReplicationConfiguration;
+
+    let config = ReplicationConfiguration::default();
+    let create = BucketCreate::default()
+        .with_replication_configuration(config.clone())
+        .with_replication_configuration(config.clone());
+    let update = BucketUpdate::default()
+        .with_replication_configuration(config.clone())
+        .with_replication_configuration(config.clone());
+    assert_eq!(create.replication_configuration, Some(config.clone()));
+    assert_eq!(update.replication_configuration, Some(config));
+}
+
+#[cfg(feature = "unstable-data-plane")]
+#[tokio::test]
+async fn invalid_typed_lifecycle_fields_send_no_requests() {
+    use lifecycle::LifecycleRule;
+
+    let (b, m) = setup(MASTER, &[]).await;
+    let rules = vec![LifecycleRule::new("no-days/")];
+    let mut create = BucketCreate::default();
+    create.lifecycle_rules = Some(rules.clone().into());
+    let mut update = BucketUpdate::default();
+    update.lifecycle_rules = Some(rules.into());
+
+    for error in [
+        b.create("example-bucket", create).await.unwrap_err(),
+        b.update(&id(), update).await.unwrap_err(),
+    ] {
+        assert_eq!(error.kind(), crate::ErrorKind::InvalidConfig);
+        assert!(
+            error
+                .to_string()
+                .contains("at least one positive day count")
+        );
+    }
+    assert!(calls(&m).is_empty());
+}
+
+#[tokio::test]
+async fn bucket_default_sse_b2_body_and_omission() {
+    use crate::types::DefaultServerSideEncryption;
+
+    let (b, m) = setup(
+        MASTER,
+        &[
+            (200, EMPTY_LIST),
+            (200, CREATE),
+            (200, CREATE),
+            (200, CREATE),
+        ],
+    )
+    .await;
+    let mut create = BucketCreate::default();
+    create.default_server_side_encryption = Some(DefaultServerSideEncryption::sse_b2());
+    b.create("example-bucket", create).await.unwrap();
+
+    let mut update = BucketUpdate::default();
+    update.default_server_side_encryption = Some(DefaultServerSideEncryption::sse_b2());
+    b.update(&id(), update).await.unwrap();
+    b.update(&id(), BucketUpdate::default()).await.unwrap();
+
+    let requests = calls(&m);
+    assert_eq!(requests[1].0, "b2_create_bucket");
+    assert_eq!(requests[2].0, "b2_update_bucket");
+    assert_eq!(requests[3].0, "b2_update_bucket");
+    let expected = json!({"mode":"SSE-B2","algorithm":"AES256"});
+    assert_eq!(requests[1].1["defaultServerSideEncryption"], expected);
+    assert_eq!(requests[2].1["defaultServerSideEncryption"], expected);
+    assert!(requests[3].1.get("defaultServerSideEncryption").is_none());
 }

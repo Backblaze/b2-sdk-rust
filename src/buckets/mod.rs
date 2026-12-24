@@ -40,40 +40,50 @@ use crate::types::{AccountId, BucketId, BucketType};
 use bytes::Bytes;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+#[cfg(feature = "unstable-data-plane")]
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub use crate::types::bucket::Bucket;
 
-fn file_lock_not_enabled(value: &Option<bool>) -> bool {
-    *value != Some(true)
-}
-
 /// Parameters for [`BucketsClient::create`]. Unset optional fields are omitted from the request.
-/// Build with `..Default::default()` so new fields do not break callers.
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Create with `BucketCreate::default()`, then assign the desired public fields.
+///
+/// ```
+/// use backblaze::buckets::BucketCreate;
+/// let mut create = BucketCreate::default();
+/// create.bucket_type = Some(backblaze::types::BucketType::AllPublic);
+/// ```
+///
+/// ```compile_fail
+/// use backblaze::buckets::BucketCreate;
+/// let _ = BucketCreate { ..Default::default() };
+/// ```
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct BucketCreate {
     /// Visibility; `None` sends `allPrivate`.
     pub bucket_type: Option<BucketType>,
     /// Caller-defined bucket info.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bucket_info: Option<BTreeMap<String, String>>,
-    /// Lifecycle rules (untyped until the lifecycle feature owns them).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lifecycle_rules: Option<Vec<Value>>,
-    /// CORS rules (untyped until the CORS feature owns them).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cors_rules: Option<Vec<Value>>,
+    /// Lifecycle rules.
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
+    pub lifecycle_rules: Option<lifecycle::LifecycleRules>,
+    /// CORS rules.
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
+    pub cors_rules: Option<Vec<cors::CorsRule>>,
     /// Whether to enable Object Lock on the new bucket. False is omitted, not a disable request.
-    #[serde(skip_serializing_if = "file_lock_not_enabled")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
     pub file_lock_enabled: Option<bool>,
     /// Default server-side encryption, when explicitly set.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub default_server_side_encryption: Option<crate::types::DefaultServerSideEncryption>,
-    /// Replication configuration (untyped).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub replication_configuration: Option<Value>,
+    /// Replication settings.
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
+    pub replication_configuration: Option<replication::ReplicationConfiguration>,
 }
 
 /// ```compile_fail
@@ -90,46 +100,40 @@ pub struct BucketCreate {
 /// update.if_revision_is = Some(1);
 /// assert_eq!(update.if_revision_is, Some(1));
 /// ```
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct BucketUpdate {
     /// New visibility type.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bucket_type: Option<BucketType>,
     /// Replacement bucket info; an empty map clears it.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub bucket_info: Option<BTreeMap<String, String>>,
     /// Replacement CORS rules; an empty list clears them.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cors_rules: Option<Vec<Value>>,
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
+    pub cors_rules: Option<Vec<cors::CorsRule>>,
     /// Replacement lifecycle rules; an empty list clears them.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lifecycle_rules: Option<Vec<Value>>,
+    #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
+    #[cfg(feature = "unstable-data-plane")]
+    pub lifecycle_rules: Option<lifecycle::LifecycleRules>,
     /// Replication settings; omitted leaves the current configuration unchanged.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
     #[cfg(feature = "unstable-data-plane")]
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub replication_configuration: Option<Value>,
+    pub replication_configuration: Option<replication::ReplicationConfiguration>,
     /// Request Object Lock enablement; false is omitted and cannot disable Object Lock.
     /// Enabling reads the bucket first and requires `listBuckets` and `readBucketRetentions`.
     /// If `ifRevisionIs` was not supplied, the SDK pins the observed revision, so a concurrent
     /// update can cause a conflict instead of last-writer-wins.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
     #[cfg(feature = "unstable-data-plane")]
-    #[serde(skip_serializing_if = "file_lock_not_enabled")]
     pub file_lock_enabled: Option<bool>,
     /// Keep, set or clear the bucket's default retention.
     #[cfg_attr(docsrs, doc(cfg(feature = "unstable-data-plane")))]
     #[cfg(feature = "unstable-data-plane")]
-    #[serde(skip_serializing_if = "default_lock::RetentionUpdate::is_keep")]
     pub default_retention: default_lock::RetentionUpdate,
     /// Set the bucket's default server-side encryption; omission preserves it.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub default_server_side_encryption: Option<crate::types::DefaultServerSideEncryption>,
     /// Optimistic lock: the update fails with a conflict unless the bucket is at this revision.
     /// Pass `bucket.revision` to require the current revision.
-    #[serde(rename = "ifRevisionIs", skip_serializing_if = "Option::is_none")]
     pub if_revision_is: Option<i64>,
 }
 
@@ -161,13 +165,123 @@ pub struct BucketsClient {
     client: Client,
 }
 
+#[cfg(feature = "unstable-data-plane")]
+fn file_lock_not_enabled(value: &Option<bool>) -> bool {
+    *value != Some(true)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateRequest {
+    bucket_type: BucketType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bucket_info: Option<BTreeMap<String, String>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lifecycle_rules: Option<Vec<Value>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cors_rules: Option<Vec<Value>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "file_lock_not_enabled")]
+    file_lock_enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_server_side_encryption: Option<crate::types::DefaultServerSideEncryption>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replication_configuration: Option<Value>,
+}
+
+impl CreateRequest {
+    fn from_params(params: BucketCreate) -> Result<Self, Error> {
+        Ok(Self {
+            bucket_type: params.bucket_type.unwrap_or(BucketType::AllPrivate),
+            bucket_info: params.bucket_info,
+            #[cfg(feature = "unstable-data-plane")]
+            cors_rules: params.cors_rules.map(cors::encode_rules).transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            lifecycle_rules: params
+                .lifecycle_rules
+                .map(lifecycle::LifecycleRules::encode)
+                .transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            replication_configuration: params
+                .replication_configuration
+                .map(replication::encode_configuration)
+                .transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            file_lock_enabled: params.file_lock_enabled,
+            default_server_side_encryption: params.default_server_side_encryption,
+        })
+    }
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct UpdateRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bucket_type: Option<BucketType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bucket_info: Option<BTreeMap<String, String>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cors_rules: Option<Vec<Value>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lifecycle_rules: Option<Vec<Value>>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg(feature = "unstable-data-plane")]
+    replication_configuration: Option<Value>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(skip_serializing_if = "file_lock_not_enabled")]
+    file_lock_enabled: Option<bool>,
+    #[cfg(feature = "unstable-data-plane")]
+    #[serde(
+        skip_serializing_if = "default_lock::RetentionUpdate::is_keep",
+        serialize_with = "default_lock::serialize_update"
+    )]
+    default_retention: default_lock::RetentionUpdate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_server_side_encryption: Option<crate::types::DefaultServerSideEncryption>,
+    #[serde(rename = "ifRevisionIs", skip_serializing_if = "Option::is_none")]
+    if_revision_is: Option<i64>,
+}
+
+impl UpdateRequest {
+    fn from_params(params: BucketUpdate) -> Result<Self, Error> {
+        Ok(Self {
+            bucket_type: params.bucket_type,
+            bucket_info: params.bucket_info,
+            #[cfg(feature = "unstable-data-plane")]
+            cors_rules: params.cors_rules.map(cors::encode_rules).transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            lifecycle_rules: params
+                .lifecycle_rules
+                .map(lifecycle::LifecycleRules::encode)
+                .transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            replication_configuration: params
+                .replication_configuration
+                .map(replication::encode_configuration)
+                .transpose()?,
+            #[cfg(feature = "unstable-data-plane")]
+            file_lock_enabled: params.file_lock_enabled,
+            #[cfg(feature = "unstable-data-plane")]
+            default_retention: params.default_retention,
+            if_revision_is: params.if_revision_is,
+            default_server_side_encryption: params.default_server_side_encryption,
+        })
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateBody<'a> {
     account_id: &'a AccountId,
     bucket_name: &'a str,
     #[serde(flatten)]
-    create: &'a BucketCreate,
+    create: &'a CreateRequest,
 }
 
 #[derive(Serialize)]
@@ -188,7 +302,7 @@ struct UpdateBody<'a> {
     account_id: &'a AccountId,
     bucket_id: &'a BucketId,
     #[serde(flatten)]
-    update: &'a BucketUpdate,
+    update: &'a UpdateRequest,
 }
 
 #[derive(Serialize)]
@@ -229,9 +343,10 @@ impl BucketsClient {
         #[cfg(feature = "unstable-data-plane")]
         cors::validate_rules(attrs.cors_rules.as_deref())?;
         #[cfg(feature = "unstable-data-plane")]
-        lifecycle::validate_rules(attrs.lifecycle_rules.as_deref())?;
+        lifecycle::validate_rules(attrs.lifecycle_rules.as_ref())?;
+        let create = CreateRequest::from_params(attrs)?;
         #[cfg(feature = "unstable-data-plane")]
-        replication::validate_configuration(attrs.replication_configuration.as_ref())?;
+        replication::validate_configuration(create.replication_configuration.as_ref())?;
         let filter = BucketFilter {
             bucket_name: Some(name.to_string()),
             ..Default::default()
@@ -248,8 +363,6 @@ impl BucketsClient {
             });
         }
         let account_id = self.client.account_id();
-        let mut create = attrs;
-        create.bucket_type.get_or_insert(BucketType::AllPrivate);
         #[allow(unused_mut)]
         let mut bucket: Bucket = self
             .call(
@@ -388,12 +501,21 @@ impl BucketsClient {
     pub async fn update(
         &self,
         bucket_id: &BucketId,
-        #[allow(unused_mut)] mut update: BucketUpdate,
+        update: BucketUpdate,
     ) -> Result<Bucket, Error> {
         #[cfg(feature = "unstable-data-plane")]
         cors::validate_rules(update.cors_rules.as_deref())?;
         #[cfg(feature = "unstable-data-plane")]
-        lifecycle::validate_rules(update.lifecycle_rules.as_deref())?;
+        lifecycle::validate_rules(update.lifecycle_rules.as_ref())?;
+        self.update_request(bucket_id, UpdateRequest::from_params(update)?)
+            .await
+    }
+
+    async fn update_request(
+        &self,
+        bucket_id: &BucketId,
+        #[allow(unused_mut)] mut update: UpdateRequest,
+    ) -> Result<Bucket, Error> {
         #[cfg(feature = "unstable-data-plane")]
         replication::validate_configuration(update.replication_configuration.as_ref())?;
         #[cfg(feature = "unstable-data-plane")]

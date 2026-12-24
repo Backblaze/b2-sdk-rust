@@ -16,6 +16,8 @@ pub struct ReplicationConfiguration {
     /// Destination configuration, when supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_replication_destination: Option<ReplicationDestination>,
+    #[serde(flatten)]
+    unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 impl ReplicationConfiguration {
     /// Construct a configuration from its optional sides.
@@ -26,6 +28,7 @@ impl ReplicationConfiguration {
         Self {
             as_replication_source: source,
             as_replication_destination: destination,
+            unknown_fields: BTreeMap::new(),
         }
     }
 }
@@ -38,6 +41,8 @@ pub struct ReplicationSource {
     pub source_application_key_id: String,
     /// Rules to apply to source files.
     pub replication_rules: Vec<ReplicationRule>,
+    #[serde(flatten)]
+    unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 impl ReplicationSource {
     /// Construct source settings using a key ID and rules.
@@ -45,6 +50,7 @@ impl ReplicationSource {
         Self {
             source_application_key_id: key_id.into(),
             replication_rules: rules,
+            unknown_fields: BTreeMap::new(),
         }
     }
 }
@@ -55,12 +61,15 @@ impl ReplicationSource {
 pub struct ReplicationDestination {
     /// Mapping of source to destination application key IDs.
     pub source_to_destination_key_mapping: BTreeMap<String, String>,
+    #[serde(flatten)]
+    unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 impl ReplicationDestination {
     /// Construct destination settings from a key mapping.
     pub fn new(mapping: BTreeMap<String, String>) -> Self {
         Self {
             source_to_destination_key_mapping: mapping,
+            unknown_fields: BTreeMap::new(),
         }
     }
 }
@@ -85,6 +94,8 @@ pub struct ReplicationRule {
     /// Priority; absent response values decode to zero.
     #[serde(default)]
     pub priority: u32,
+    #[serde(flatten)]
+    unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 impl ReplicationRule {
     /// Construct an enabled rule for a destination bucket.
@@ -96,8 +107,16 @@ impl ReplicationRule {
             include_existing_files: false,
             is_enabled: true,
             priority: 128,
+            unknown_fields: BTreeMap::new(),
         }
     }
+}
+
+pub(super) fn encode_configuration(
+    config: ReplicationConfiguration,
+) -> Result<serde_json::Value, crate::error::Error> {
+    serde_json::to_value(config)
+        .map_err(|_| crate::error::Error::serialization("encoding replication configuration"))
 }
 
 pub(super) fn validate_configuration(
@@ -142,26 +161,16 @@ pub(super) fn validate_configuration(
 
 impl crate::buckets::BucketCreate {
     /// Set replication using typed configuration; validation occurs before create.
-    pub fn with_replication_configuration(
-        mut self,
-        config: ReplicationConfiguration,
-    ) -> Result<Self, crate::error::Error> {
-        self.replication_configuration = Some(serde_json::to_value(config).map_err(|_| {
-            crate::error::Error::serialization("encoding replication configuration")
-        })?);
-        Ok(self)
+    pub fn with_replication_configuration(mut self, config: ReplicationConfiguration) -> Self {
+        self.replication_configuration = Some(config);
+        self
     }
 }
 impl crate::buckets::BucketUpdate {
     /// Set replication using typed configuration; a partial update preserves the other side.
-    pub fn with_replication_configuration(
-        mut self,
-        config: ReplicationConfiguration,
-    ) -> Result<Self, crate::error::Error> {
-        self.replication_configuration = Some(serde_json::to_value(config).map_err(|_| {
-            crate::error::Error::serialization("encoding replication configuration")
-        })?);
-        Ok(self)
+    pub fn with_replication_configuration(mut self, config: ReplicationConfiguration) -> Self {
+        self.replication_configuration = Some(config);
+        self
     }
 }
 
@@ -169,7 +178,7 @@ impl crate::buckets::BucketsClient {
     pub(super) async fn merge_replication(
         &self,
         id: &crate::types::BucketId,
-        update: &mut crate::buckets::BucketUpdate,
+        update: &mut super::UpdateRequest,
     ) -> Result<(), crate::error::Error> {
         use crate::error::{Error, ErrorKind};
         let Some(config) = update.replication_configuration.as_ref() else {
