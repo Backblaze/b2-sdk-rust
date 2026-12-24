@@ -335,7 +335,7 @@ async fn successful_background_cancel_completes_cleanup_tracker() {
         client,
         id: Some(start.file_id),
         runtime: Some(tokio::runtime::Handle::current()),
-        tasks: None,
+        tasks: tokio::task::JoinSet::new(),
         cleanup_tracker: Some(tracker.clone()),
     });
 
@@ -476,7 +476,7 @@ async fn assert_background_cancel_retries(compose: bool) {
             client: client.clone(),
             id: Some(start.file_id),
             runtime: Some(tokio::runtime::Handle::current()),
-            tasks: None,
+            tasks: tokio::task::JoinSet::new(),
             cleanup_tracker: None,
         });
     }
