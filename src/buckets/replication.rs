@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 /// Maximum replication rules accepted for a source bucket by B2.
 pub const MAX_REPLICATION_RULES: usize = 2;
 
-/// Source and destination settings. An absent side is omitted from requests.
+/// Source and destination settings. An absent side is omitted unless explicitly cleared.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -20,6 +20,10 @@ pub struct ReplicationConfiguration {
     /// Destination configuration, when supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub as_replication_destination: Option<ReplicationDestination>,
+    #[serde(skip)]
+    clear_source: bool,
+    #[serde(skip)]
+    clear_destination: bool,
     #[serde(flatten)]
     unknown_fields: BTreeMap<String, serde_json::Value>,
 }
@@ -32,8 +36,24 @@ impl ReplicationConfiguration {
         Self {
             as_replication_source: source,
             as_replication_destination: destination,
+            clear_source: false,
+            clear_destination: false,
             unknown_fields: BTreeMap::new(),
         }
+    }
+
+    /// Clear the source on update; an omitted destination keeps its current value.
+    pub fn clear_source(mut self) -> Self {
+        self.as_replication_source = None;
+        self.clear_source = true;
+        self
+    }
+
+    /// Clear the destination on update; an omitted source keeps its current value.
+    pub fn clear_destination(mut self) -> Self {
+        self.as_replication_destination = None;
+        self.clear_destination = true;
+        self
     }
 }
 /// Rules and key identifying the source of replication.
@@ -121,12 +141,22 @@ impl ReplicationRule {
 pub(super) fn encode_configuration(
     config: ReplicationConfiguration,
 ) -> Result<serde_json::Value, crate::error::Error> {
-    serde_json::to_value(config)
-        .map_err(|_| crate::error::Error::serialization("encoding replication configuration"))
+    let clear_source = config.clear_source;
+    let clear_destination = config.clear_destination;
+    let mut raw = serde_json::to_value(config)
+        .map_err(|_| crate::error::Error::serialization("encoding replication configuration"))?;
+    if clear_source {
+        raw["asReplicationSource"] = serde_json::Value::Null;
+    }
+    if clear_destination {
+        raw["asReplicationDestination"] = serde_json::Value::Null;
+    }
+    Ok(raw)
 }
 
 pub(super) fn validate_configuration(
     raw: Option<&serde_json::Value>,
+    allow_clear: bool,
 ) -> Result<(), crate::error::Error> {
     let Some(raw) = raw else {
         return Ok(());
@@ -134,7 +164,17 @@ pub(super) fn validate_configuration(
     let config: ReplicationConfiguration = serde_json::from_value(raw.clone())
         .map_err(|_| crate::error::Error::invalid_config("invalid replication configuration"))?;
     let source_empty = config.as_replication_source.is_none();
-    if source_empty && config.as_replication_destination.is_none() {
+    let clear_source = raw
+        .get("asReplicationSource")
+        .is_some_and(serde_json::Value::is_null);
+    let clear_destination = raw
+        .get("asReplicationDestination")
+        .is_some_and(serde_json::Value::is_null);
+    let clearing_one_side = clear_source != clear_destination;
+    if source_empty
+        && config.as_replication_destination.is_none()
+        && !(allow_clear && clearing_one_side && config.as_replication_source.is_none())
+    {
         return Err(crate::error::Error::invalid_config(
             "empty replication configuration",
         ));
@@ -187,13 +227,15 @@ impl crate::buckets::BucketsClient {
         let Some(config) = update.replication_configuration.as_ref() else {
             return Ok(());
         };
-        let supplied_source = config
+        let supplied_source = config.get("asReplicationSource").is_some();
+        let supplied_destination = config.get("asReplicationDestination").is_some();
+        let clearing = config
             .get("asReplicationSource")
-            .is_some_and(|v| !v.is_null());
-        let supplied_destination = config
-            .get("asReplicationDestination")
-            .is_some_and(|v| !v.is_null());
-        if supplied_source && supplied_destination {
+            .is_some_and(serde_json::Value::is_null)
+            || config
+                .get("asReplicationDestination")
+                .is_some_and(serde_json::Value::is_null);
+        if supplied_source && supplied_destination && !clearing {
             return Ok(());
         }
         let unreadable = || {

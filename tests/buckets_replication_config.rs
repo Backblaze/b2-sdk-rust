@@ -619,3 +619,180 @@ async fn replication_read_failure_preserves_transient_retry_classification() {
             .all(|(path, _)| !path.ends_with("b2_update_bucket"))
     );
 }
+
+#[tokio::test]
+async fn clear_one_replication_side_preserves_the_other_and_pins_revision() {
+    use backblaze::buckets::replication::ReplicationRead;
+    for clear_source in [true, false] {
+        let (client, capture) = setup().await;
+        let bucket = client
+            .buckets()
+            .create(
+                if clear_source {
+                    "clear-source"
+                } else {
+                    "clear-destination"
+                },
+                BucketCreate::default().with_replication_configuration(
+                    ReplicationConfiguration::new(Some(source()), Some(destination())),
+                ),
+            )
+            .await
+            .unwrap()
+            .bucket;
+        let config = if clear_source {
+            ReplicationConfiguration::default().clear_source()
+        } else {
+            ReplicationConfiguration::default().clear_destination()
+        };
+        let updated = client
+            .buckets()
+            .update(
+                &bucket.bucket_id,
+                BucketUpdate::default().with_replication_configuration(config),
+            )
+            .await
+            .unwrap();
+        let ReplicationRead::Visible(config) = updated.typed_replication_configuration().unwrap()
+        else {
+            panic!("replication settings must remain visible")
+        };
+        assert_eq!(
+            config.as_replication_source,
+            if clear_source { None } else { Some(source()) }
+        );
+        assert_eq!(
+            config.as_replication_destination,
+            if clear_source {
+                Some(destination())
+            } else {
+                None
+            }
+        );
+        let calls = capture.calls.lock().unwrap();
+        let (update_path, update_body) = calls.last().unwrap();
+        assert!(update_path.ends_with("b2_update_bucket"));
+        assert!(calls[calls.len() - 2].0.ends_with("b2_list_buckets"));
+        assert_eq!(update_body["ifRevisionIs"], bucket.revision);
+        let wire = &update_body["replicationConfiguration"];
+        assert_eq!(
+            wire[if clear_source {
+                "asReplicationSource"
+            } else {
+                "asReplicationDestination"
+            }],
+            Value::Null
+        );
+        assert!(
+            wire.get(if clear_source {
+                "asReplicationDestination"
+            } else {
+                "asReplicationSource"
+            })
+            .is_some()
+        );
+    }
+}
+
+#[tokio::test]
+async fn clearing_the_only_replication_side_keeps_explicit_null() {
+    for clear_source in [true, false] {
+        let (client, capture) = setup().await;
+        let bucket = client
+            .buckets()
+            .create(
+                if clear_source {
+                    "source-only"
+                } else {
+                    "destination-only"
+                },
+                BucketCreate::default().with_replication_configuration(
+                    ReplicationConfiguration::new(
+                        clear_source.then(source),
+                        (!clear_source).then(destination),
+                    ),
+                ),
+            )
+            .await
+            .unwrap()
+            .bucket;
+        let clear = if clear_source {
+            ReplicationConfiguration::default().clear_source()
+        } else {
+            ReplicationConfiguration::default().clear_destination()
+        };
+        let updated = client
+            .buckets()
+            .update(
+                &bucket.bucket_id,
+                BucketUpdate::default().with_replication_configuration(clear),
+            )
+            .await
+            .unwrap();
+        let config = updated.typed_replication_configuration().unwrap();
+        let backblaze::buckets::replication::ReplicationRead::Visible(config) = config else {
+            panic!("replication settings must remain visible")
+        };
+        assert_eq!(config.as_replication_source, None);
+        assert_eq!(config.as_replication_destination, None);
+        let calls = capture.calls.lock().unwrap();
+        let wire = &calls.last().unwrap().1["replicationConfiguration"];
+        assert_eq!(
+            wire[if clear_source {
+                "asReplicationSource"
+            } else {
+                "asReplicationDestination"
+            }],
+            Value::Null
+        );
+        assert!(
+            wire.get(if clear_source {
+                "asReplicationDestination"
+            } else {
+                "asReplicationSource"
+            })
+            .is_none()
+        );
+        assert_eq!(calls.last().unwrap().1["ifRevisionIs"], bucket.revision);
+    }
+}
+
+#[tokio::test]
+async fn clearing_a_side_from_a_full_configuration_reads_and_pins_revision() {
+    let (client, capture) = setup().await;
+    let bucket = client
+        .buckets()
+        .create(
+            "full-configuration-clear",
+            BucketCreate::default().with_replication_configuration(ReplicationConfiguration::new(
+                Some(source()),
+                Some(destination()),
+            )),
+        )
+        .await
+        .unwrap()
+        .bucket;
+    let backblaze::buckets::replication::ReplicationRead::Visible(config) =
+        bucket.typed_replication_configuration().unwrap()
+    else {
+        panic!("replication settings must remain visible")
+    };
+    let updated = client
+        .buckets()
+        .update(
+            &bucket.bucket_id,
+            BucketUpdate::default().with_replication_configuration(config.clear_source()),
+        )
+        .await
+        .unwrap();
+    let calls = capture.calls.lock().unwrap();
+    assert!(calls[calls.len() - 2].0.ends_with("b2_list_buckets"));
+    assert_eq!(calls.last().unwrap().1["ifRevisionIs"], bucket.revision);
+    let backblaze::buckets::replication::ReplicationRead::Visible(config) =
+        updated.typed_replication_configuration().unwrap()
+    else {
+        panic!("replication settings must remain visible")
+    };
+    assert_eq!(config.as_replication_source, None);
+    assert_eq!(config.as_replication_destination, Some(destination()));
+}

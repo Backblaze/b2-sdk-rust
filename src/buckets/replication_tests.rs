@@ -34,8 +34,8 @@ fn replication_configuration_encodes_sides_and_validates_rule_limits() {
         update.replication_configuration,
         create.replication_configuration
     );
-    assert!(validate_configuration(Some(&expected)).is_ok());
-    assert!(validate_configuration(None).is_ok());
+    assert!(validate_configuration(Some(&expected), false).is_ok());
+    assert!(validate_configuration(None, false).is_ok());
 
     for (bad, message) in [
         (json!(false), "invalid replication configuration"),
@@ -49,10 +49,20 @@ fn replication_configuration_encodes_sides_and_validates_rule_limits() {
             "invalid replication rules",
         ),
     ] {
-        let error = validate_configuration(Some(&bad)).unwrap_err();
+        let error = validate_configuration(Some(&bad), false).unwrap_err();
         assert_eq!(error.kind(), crate::ErrorKind::InvalidConfig);
         assert!(error.to_string().contains(message));
     }
+    let empty_source_with_clear = json!({
+        "asReplicationSource": {"sourceApplicationKeyId": "", "replicationRules": []},
+        "asReplicationDestination": null
+    });
+    assert_eq!(
+        validate_configuration(Some(&empty_source_with_clear), true)
+            .unwrap_err()
+            .kind(),
+        crate::ErrorKind::InvalidConfig
+    );
 }
 
 #[test]
@@ -140,5 +150,5 @@ fn replication_ids_are_typed_and_rule_limit_is_named() {
         "sourceApplicationKeyId":"source-key",
         "replicationRules": vec![rule; MAX_REPLICATION_RULES + 1]
     }});
-    assert!(validate_configuration(Some(&too_many)).is_err());
+    assert!(validate_configuration(Some(&too_many), false).is_err());
 }

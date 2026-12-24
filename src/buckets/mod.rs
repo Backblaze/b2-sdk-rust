@@ -346,7 +346,7 @@ impl BucketsClient {
         lifecycle::validate_rules(attrs.lifecycle_rules.as_ref())?;
         let create = CreateRequest::from_params(attrs)?;
         #[cfg(feature = "unstable-data-plane")]
-        replication::validate_configuration(create.replication_configuration.as_ref())?;
+        replication::validate_configuration(create.replication_configuration.as_ref(), false)?;
         let filter = BucketFilter {
             bucket_name: Some(name.to_string()),
             ..Default::default()
@@ -517,11 +517,13 @@ impl BucketsClient {
         #[allow(unused_mut)] mut update: UpdateRequest,
     ) -> Result<Bucket, Error> {
         #[cfg(feature = "unstable-data-plane")]
-        replication::validate_configuration(update.replication_configuration.as_ref())?;
+        replication::validate_configuration(update.replication_configuration.as_ref(), true)?;
         #[cfg(feature = "unstable-data-plane")]
         default_lock::validate_update(&update.default_retention)?;
         #[cfg(feature = "unstable-data-plane")]
         self.merge_replication(bucket_id, &mut update).await?;
+        #[cfg(feature = "unstable-data-plane")]
+        replication::validate_configuration(update.replication_configuration.as_ref(), true)?;
         #[cfg(feature = "unstable-data-plane")]
         self.prepare_file_lock(bucket_id, &mut update).await?;
         let account_id = self.client.account_id();
