@@ -75,6 +75,48 @@ fn debug_and_display_redact() {
 }
 
 #[test]
+fn unrecognized_field_defaults_to_scalar_redaction() {
+    assert!(matches!(
+        super::classify_field("x-acme-session-key"),
+        super::CredentialField::Scalar
+    ));
+}
+
+#[test]
+fn known_safe_field_is_not_redacted_after_normalization() {
+    assert!(super::known_safe_field("Content_Type"));
+    assert!(super::known_safe_field("X_BZ_FILE_NAME"));
+    assert!(super::known_safe_field("startFileName"));
+    assert!(super::known_safe_field("prefix"));
+    assert!(super::known_safe_field("keyName"));
+    for name in [
+        "bucketId",
+        "applicationKeyId",
+        "fileNamePrefix",
+        "namePrefix",
+        "objectNamePrefix",
+        "accountId",
+        "bucketName",
+        "sourceFileId",
+        "destinationBucketId",
+        "largeFileId",
+        "sourceApplicationKeyId",
+        "startApplicationKeyId",
+        "startFileId",
+        "nextFileId",
+        "nextFileName",
+        "corsRuleName",
+        "replicationRuleName",
+    ] {
+        assert!(super::known_safe_field(name), "{name}");
+    }
+    assert!(matches!(
+        super::classify_field("Content_Type"),
+        super::CredentialField::Safe
+    ));
+}
+
+#[test]
 fn signed_query_redaction_preserves_ordinary_url_details() {
     for name in ["Authorization", "token", "%41uthorization"] {
         let url =
@@ -426,6 +468,12 @@ fn additional_credential_query_names_are_redacted() {
         );
         assert!(clean.contains("https://example.test/path?ordinary=visible&"));
     }
+}
+
+#[test]
+fn unknown_query_fields_remain_visible() {
+    let url = "https://example.test/?fileName=report.txt&partNumber=2&x-acme-session-key=opaque";
+    assert_eq!(super::redact_url(url), url);
 }
 
 #[test]
