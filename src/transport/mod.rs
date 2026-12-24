@@ -15,11 +15,19 @@ pub mod user_agent;
 
 pub use host::HostPolicy;
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 mod reqwest_backend;
-#[cfg_attr(docsrs, doc(cfg(feature = "reqwest-backend")))]
-#[cfg(feature = "reqwest-backend")]
-pub use reqwest_backend::{ReqwestTransport, ReqwestTransportBuilder};
+/// Compatibility alias for the default HTTP transport.
+#[cfg(feature = "http")]
+#[deprecated(since = "0.2.0", note = "renamed to DefaultHttpTransport")]
+pub type ReqwestTransport = DefaultHttpTransport;
+/// Compatibility alias for the default HTTP transport builder.
+#[cfg(feature = "http")]
+#[deprecated(since = "0.2.0", note = "renamed to DefaultHttpTransportBuilder")]
+pub type ReqwestTransportBuilder = DefaultHttpTransportBuilder;
+#[cfg_attr(docsrs, doc(cfg(feature = "http")))]
+#[cfg(feature = "http")]
+pub use reqwest_backend::{DefaultHttpTransport, DefaultHttpTransportBuilder};
 
 #[cfg(any(test, feature = "simulator"))]
 mod simulator;
@@ -69,7 +77,7 @@ impl TransportError {
         }
     }
     // The built-in backend uses this after validating and redacting its own diagnostics.
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     fn with_sanitized_diagnostic(message: String, outcome_unknown: bool) -> Self {
         Self {
             outcome_unknown,
@@ -77,7 +85,7 @@ impl TransportError {
             ..Self::new(message)
         }
     }
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     fn response_too_large() -> Self {
         Self {
             response_too_large: true,

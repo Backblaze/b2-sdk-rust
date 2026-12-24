@@ -1,11 +1,11 @@
 //! Cross-check the SDK over HTTP against the standalone B2 simulator.
-#![cfg(all(feature = "reqwest-backend", feature = "unstable-data-plane"))]
+#![cfg(all(feature = "http", feature = "unstable-data-plane"))]
 
 use backblaze::buckets::{BucketCreate, BucketUpdate};
 use backblaze::files::{ListOptions, copy::CopyOptions, download::DownloadOptions};
 use backblaze::keys::CreateKeyOptions;
 use backblaze::transport::{
-    BoxFuture, HostPolicy, HttpTransport, RequestBody, ReqwestTransport, ResponseBody,
+    BoxFuture, DefaultHttpTransport, HostPolicy, HttpTransport, RequestBody, ResponseBody,
     TransportError,
 };
 use backblaze::types::{BucketId, BucketName, Capability};
@@ -79,7 +79,7 @@ async fn client() -> Client {
 }
 
 async fn client_at(base: &str) -> Client {
-    let backend = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+    let backend = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
     authorize_simulator(base, Arc::new(backend))
         .await
         .expect("authorize with the standalone simulator's test credential")

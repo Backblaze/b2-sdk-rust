@@ -245,14 +245,14 @@ mod migrated_debug_secrets_tests {
         redacted(&value.api_info.storage_api, "endpoint-canary");
     }
 
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     #[tokio::test]
     async fn transport_errors_do_not_echo_credential_urls() {
-        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{DefaultHttpTransport, HttpTransport, host::HostPolicy};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = http::Request::get(format!(
             "http://{address}/?Authorization=upload-token-canary"
         ))
@@ -288,15 +288,15 @@ mod migrated_debug_secrets_tests {
         assert!(output.contains(&value.api_info.storage_api.s3_api_url));
     }
 
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     #[tokio::test]
     async fn ordinary_connection_failure_preserves_url() {
-        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{DefaultHttpTransport, HttpTransport, host::HostPolicy};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         drop(listener);
         let url = format!("http://{address}/plain-diagnostic-path");
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let error = transport
             .execute(http::Request::get(&url).body(bytes::Bytes::new()).unwrap())
             .await
@@ -361,10 +361,10 @@ mod migrated_debug_secrets_tests {
         }
     }
 
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     #[tokio::test]
     async fn truncated_signed_response_redacts_query_and_has_unknown_outcome() {
-        use backblaze::transport::{HttpTransport, ReqwestTransport, host::HostPolicy};
+        use backblaze::transport::{DefaultHttpTransport, HttpTransport, host::HostPolicy};
         use std::io::{Read, Write};
         use std::time::Duration;
 
@@ -379,7 +379,7 @@ mod migrated_debug_secrets_tests {
             )
             .unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request =
             http::Request::get(format!("http://{address}/body?Authorization=body-canary"))
                 .body(bytes::Bytes::new())

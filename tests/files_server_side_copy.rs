@@ -1,21 +1,21 @@
 #![cfg(feature = "unstable-data-plane")]
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 use backblaze::ErrorKind;
 use backblaze::files::copy::CopyMetadata;
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 use backblaze::files::copy::CopyOptions;
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 use backblaze::types::{BucketId, FileId};
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 use backblaze::{Client, ClientOptions};
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 use serde_json::Value;
 use std::collections::BTreeMap;
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 fn source() -> FileId {
     FileId::new("source-id").unwrap()
 }
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 fn bucket() -> BucketId {
     BucketId::new("destination-id").unwrap()
 }
@@ -29,7 +29,7 @@ fn copy_replace_metadata_is_constructible_from_an_external_crate() {
     assert!(matches!(metadata, CopyMetadata::Replace { .. }));
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 #[tokio::test]
 async fn reqwest_lost_copy_response_is_not_replayed() {
     use std::io::{Read, Write};

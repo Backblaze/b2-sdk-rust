@@ -359,12 +359,12 @@ async fn custom_transport_does_not_expose_opaque_auth_diagnostics() {
     }
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 #[tokio::test]
 async fn built_in_transport_keeps_its_redacted_host_diagnostic() {
-    use crate::transport::{HttpTransport, ReqwestTransport, TransportError, host::HostPolicy};
+    use crate::transport::{DefaultHttpTransport, HttpTransport, TransportError, host::HostPolicy};
 
-    let transport = ReqwestTransport::new(HostPolicy::Strict).unwrap();
+    let transport = DefaultHttpTransport::new(HostPolicy::Strict).unwrap();
     let request = http::Request::get(format!("https://example.invalid/path?token={CANARY}"))
         .body(Bytes::new())
         .unwrap();

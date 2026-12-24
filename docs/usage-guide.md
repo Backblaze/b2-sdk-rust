@@ -24,11 +24,12 @@ Install with `cargo add backblaze`. For a reproducible application dependency, p
 
 | Feature | Availability | Purpose |
 | --- | --- | --- |
-| `reqwest-backend` | Default | HTTP transport based on reqwest. |
+| `http` | Default | HTTP transport based on reqwest. |
+| `reqwest-backend` | Deprecated alias | Enables `http` for migration. |
 | `unstable-data-plane` | Default | File operations and associated APIs. |
 | `simulator` | Opt in | In-process transport for offline tests; enable the data-plane feature too if defaults are disabled. |
 
-The default `reqwest-backend` feature supplies HTTP transport. See [Cargo.toml](https://github.com/Backblaze/b2-sdk-rust/blob/v0.1.2/Cargo.toml) for feature definitions.
+The default `http` feature supplies HTTP transport. See [Cargo.toml](../Cargo.toml) for feature definitions.
 
 For an application using these examples, enable Tokio’s `macros`, `rt-multi-thread`, and `io-util` features. Add `futures-util` to consume listing streams, `bytes` when constructing an in-memory body, and `http` for the request-handler example. The `simulator` feature is separate and intended for offline testing.
 
@@ -700,7 +701,7 @@ The store contains sensitive session data. Choose a protected path, manage its l
 
 Import `Client` and `ClientOptions` from `backblaze`; feature-specific types live in modules such as `backblaze::files`, `backblaze::keys` and `backblaze::notifications`. The default feature supplies the HTTP backend. Disable default features only when providing a suitable `HttpTransport`; enable `simulator` separately for the in-crate test backend.
 
-The SDK has modules under one crate, with data-plane modules and associated wire types gated together by `unstable-data-plane`. `reqwest-backend` is enabled by default; disabling it makes the application responsible for supplying a transport. Cargo features are additive across the dependency graph.
+The SDK has modules under one crate, with data-plane modules and associated wire types gated together by `unstable-data-plane`. `http` is enabled by default; disabling it makes the application responsible for supplying a transport. Cargo features are additive across the dependency graph.
 
 ## Use S3-compatible tooling
 
@@ -878,7 +879,7 @@ These 17 areas cover the public surface described here. Data-plane APIs use the 
 | Notifications | `verify_and_parse` | `WebhookSecret` | Default | Webhook |
 | Progress | `DownloadOptions::with_progress` | Callback receives completed bytes and `Option<u64>` total | Default | Download |
 | Errors/retries | `Error::kind`, `Error::is_retryable` | `ErrorKind`, `Error` | Default | Error handling |
-| Transport/testing | `ClientOptions::with_transport` | `HttpTransport`, `Simulator` | Default transport seam; simulator feature | Offline test |
+| Transport/testing | `ClientOptions::with_transport` | `HttpTransport`, `DefaultHttpTransport`, `Simulator` | Default transport seam; simulator feature | Offline test |
 | Low-level | `Client::post_json` | Typed JSON request and response | Default | Source reference |
 
 ### Type cheat sheet
