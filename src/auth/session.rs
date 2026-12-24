@@ -17,7 +17,7 @@ pub struct AuthSession {
     /// The authorized account ID.
     pub account_id: AccountId,
     /// The authorization token, redacted everywhere except [`AuthSession::token`].
-    authorization_token: Secret<String>,
+    pub(crate) authorization_token: Secret<String>,
     /// Validated base URL for API calls.
     pub api_url: String,
     /// Validated base URL for downloads.
@@ -39,7 +39,7 @@ impl AuthSession {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         account_id: AccountId,
-        token: String,
+        token: Secret<String>,
         api_url: String,
         download_url: String,
         s3_api_url: String,
@@ -50,7 +50,7 @@ impl AuthSession {
     ) -> Self {
         Self {
             account_id,
-            authorization_token: Secret::new(token),
+            authorization_token: token,
             api_url,
             download_url,
             s3_api_url,

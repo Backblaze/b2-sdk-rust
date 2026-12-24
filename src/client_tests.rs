@@ -2200,10 +2200,10 @@ async fn stored_session_rejects_each_missing_required_field() {
     missing_key_id.application_key_id.clear();
     cases.push(("application key ID", missing_key_id));
     let mut missing_token = base.clone();
-    missing_token.authorization_token.clear();
+    missing_token.authorization_token = Secret::new(String::new());
     cases.push(("authorization token", missing_token));
     let mut invalid_token = base.clone();
-    invalid_token.authorization_token = "bad\nheader".into();
+    invalid_token.authorization_token = Secret::new("bad\nheader".into());
     cases.push(("invalid authorization header", invalid_token));
     let mut missing_recommended = base.clone();
     missing_recommended.recommended_part_size = 0;

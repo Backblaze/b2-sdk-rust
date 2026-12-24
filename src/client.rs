@@ -1481,9 +1481,10 @@ fn session_from_stored(
     stored: StoredSession,
     host_policy: HostPolicy,
 ) -> Result<AuthSession, Error> {
+    let token = stored.authorization_token.expose();
     if stored.application_key_id.is_empty()
-        || stored.authorization_token.is_empty()
-        || HeaderValue::from_str(&stored.authorization_token).is_err()
+        || token.is_empty()
+        || HeaderValue::from_str(token).is_err()
         || stored.recommended_part_size == 0
         || stored.absolute_minimum_part_size == 0
     {
@@ -1518,7 +1519,7 @@ fn to_stored(credentials: &Credentials, session: &AuthSession) -> StoredSession 
         application_key_id: credentials.key_id.as_str().to_string(),
         application_key_hash: Some(application_key_hash(&credentials.key)),
         account_id: session.account_id.clone(),
-        authorization_token: session.token().to_string(),
+        authorization_token: session.authorization_token.clone(),
         api_url: session.api_url.clone(),
         download_url: session.download_url.clone(),
         s3_api_url: session.s3_api_url.clone(),

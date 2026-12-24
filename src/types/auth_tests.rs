@@ -6,7 +6,7 @@ fn account_debug_redacts_the_credential_and_all_three_endpoint_queries() {
         "../transport/fixtures/authorize_account_master.json"
     ))
     .unwrap();
-    reply.authorization_token = "account-token-canary".into();
+    reply.authorization_token = Secret::new("account-token-canary".into());
     let storage = &mut reply.api_info.storage_api;
     storage.api_url = "https://api.example.invalid/?token=api-query-canary".into();
     storage.download_url = "https://download.example.invalid/?token=download-query-canary".into();

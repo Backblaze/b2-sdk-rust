@@ -5,6 +5,7 @@
 //! `Debug`/`Display` print a fixed `[REDACTED]` placeholder. The inner value is reached only through
 //! [`Secret::expose`], which names the one place a secret is used on purpose.
 
+use serde::{Deserialize, Deserializer};
 use std::fmt;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroize;
@@ -55,6 +56,12 @@ impl<T: Zeroize> From<T> for Secret<T> {
     fn from(value: T) -> Self {
         Self::new(value)
     }
+}
+
+pub(crate) fn deserialize_token<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Secret<String>, D::Error> {
+    String::deserialize(deserializer).map(Secret::new)
 }
 
 pub(crate) enum CredentialField {
