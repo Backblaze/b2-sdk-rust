@@ -9,15 +9,11 @@
 //! permissions separately. The simulator stores configuration but does not replicate files.
 #![allow(clippy::field_reassign_with_default)]
 
-use crate::buckets::replication::{
-    ReplicationConfiguration, ReplicationDestination, ReplicationRead, ReplicationRule,
-    ReplicationSource,
-};
+use crate::buckets::replication::{ReplicationConfiguration, ReplicationRead, ReplicationRule};
 use crate::buckets::{Bucket, BucketsClient, UpdateRequest};
 use crate::error::{Error, ErrorKind};
-use crate::types::BucketId;
+use crate::types::{ApplicationKeyId, BucketId};
 use sha1::{Digest, Sha1};
-use std::collections::BTreeMap;
 
 /// Options for a replication rule. By default it matches all files and replicates new files only.
 #[derive(Debug, Clone, Default)]
@@ -86,6 +82,8 @@ pub async fn setup_replication(
     {
         return Err(Error::invalid_config("invalid replication setup options"));
     }
+    let source_key = ApplicationKeyId::new(source_key_id)?;
+    let destination_key = ApplicationKeyId::new(destination_key_id)?;
     let source_bucket = read(source_client, source_id).await?;
     let destination_bucket = read(destination_client, destination_id).await?;
     let source_config = config(&source_bucket)?;
@@ -112,29 +110,32 @@ pub async fn setup_replication(
     if !destination_side.is_object() {
         return Err(Error::serialization("invalid replication destination"));
     }
-    let existing_source = source_config
-        .as_replication_source
-        .unwrap_or_else(|| ReplicationSource::new("", Vec::new()));
-    if !existing_source.source_application_key_id.is_empty()
-        && existing_source.source_application_key_id != source_key_id
+    let existing_source = source_config.as_replication_source;
+    if existing_source
+        .as_ref()
+        .is_some_and(|source| source.source_application_key_id != source_key)
     {
         return Err(Error::invalid_config("source replication key conflicts"));
     }
-    let existing_destination = destination_config
-        .as_replication_destination
-        .unwrap_or_else(|| ReplicationDestination::new(BTreeMap::new()));
+    let existing_destination = destination_config.as_replication_destination;
     if existing_destination
-        .source_to_destination_key_mapping
-        .get(source_key_id)
-        .is_some_and(|id| id != destination_key_id)
+        .as_ref()
+        .and_then(|destination| {
+            destination
+                .source_to_destination_key_mapping
+                .get(&source_key)
+        })
+        .is_some_and(|id| id != &destination_key)
     {
         return Err(Error::invalid_config(
             "destination replication mapping conflicts",
         ));
     }
-    let destination_changed = !existing_destination
-        .source_to_destination_key_mapping
-        .contains_key(source_key_id);
+    let destination_changed = existing_destination.as_ref().is_none_or(|destination| {
+        !destination
+            .source_to_destination_key_mapping
+            .contains_key(&source_key)
+    });
     let digest = Sha1::digest(options.file_name_prefix.as_bytes());
     let suffix: String = digest[..4].iter().map(|b| format!("{b:02x}")).collect();
     let name = options
@@ -144,12 +145,14 @@ pub async fn setup_replication(
     if name.is_empty() {
         return Err(Error::invalid_config("replication rule name is empty"));
     }
-    let found = existing_source
-        .replication_rules
-        .iter()
-        .find(|rule| rule.replication_rule_name == name);
+    let found = existing_source.as_ref().and_then(|source| {
+        source
+            .replication_rules
+            .iter()
+            .find(|rule| rule.replication_rule_name == name)
+    });
     if let Some(rule) = found
-        && (rule.destination_bucket_id != destination_id.as_str()
+        && (rule.destination_bucket_id != *destination_id
             || rule.file_name_prefix != options.file_name_prefix
             || rule.include_existing_files != options.include_existing_files
             || !rule.is_enabled
@@ -157,24 +160,28 @@ pub async fn setup_replication(
     {
         return Err(Error::invalid_config("existing replication rule conflicts"));
     }
-    if found.is_none() && existing_source.replication_rules.len() >= 2 {
+    if found.is_none()
+        && existing_source.as_ref().is_some_and(|source| {
+            source.replication_rules.len() >= super::replication::MAX_REPLICATION_RULES
+        })
+    {
         return Err(Error::invalid_config(
             "replication source already has two rules",
         ));
     }
-    let source_changed = found.is_none() || existing_source.source_application_key_id.is_empty();
+    let source_changed = found.is_none() || existing_source.is_none();
     if source_changed {
         source_side["sourceApplicationKeyId"] = serde_json::json!(source_key_id);
         if found.is_none() {
             let priority = options.priority.unwrap_or_else(|| {
                 existing_source
-                    .replication_rules
                     .iter()
+                    .flat_map(|source| &source.replication_rules)
                     .map(|r| r.priority)
                     .max()
                     .map_or(128, |max| max.saturating_add(5).min(2_147_483_647))
             });
-            let mut rule = ReplicationRule::new(name, destination_id.as_str());
+            let mut rule = ReplicationRule::new(name, destination_id.clone());
             rule.priority = priority;
             rule.file_name_prefix = options.file_name_prefix;
             rule.include_existing_files = options.include_existing_files;

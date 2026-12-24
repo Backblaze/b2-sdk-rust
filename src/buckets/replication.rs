@@ -2,8 +2,12 @@
 //! the SDK. A partial update uses an optimistic revision to avoid losing concurrent changes.
 //! [B2 documentation](https://help.backblaze.com/hc/en-us/articles/13721894992155-Cloud-Replication-FAQ)
 //! describes the current limit of two replication rules per bucket.
+use crate::types::{ApplicationKeyId, BucketId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Maximum replication rules accepted for a source bucket by B2.
+pub const MAX_REPLICATION_RULES: usize = 2;
 
 /// Source and destination settings. An absent side is omitted from requests.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +42,7 @@ impl ReplicationConfiguration {
 #[non_exhaustive]
 pub struct ReplicationSource {
     /// Source application key ID.
-    pub source_application_key_id: String,
+    pub source_application_key_id: ApplicationKeyId,
     /// Rules to apply to source files.
     pub replication_rules: Vec<ReplicationRule>,
     #[serde(flatten)]
@@ -46,9 +50,9 @@ pub struct ReplicationSource {
 }
 impl ReplicationSource {
     /// Construct source settings using a key ID and rules.
-    pub fn new(key_id: impl Into<String>, rules: Vec<ReplicationRule>) -> Self {
+    pub fn new(key_id: ApplicationKeyId, rules: Vec<ReplicationRule>) -> Self {
         Self {
-            source_application_key_id: key_id.into(),
+            source_application_key_id: key_id,
             replication_rules: rules,
             unknown_fields: BTreeMap::new(),
         }
@@ -60,20 +64,22 @@ impl ReplicationSource {
 #[non_exhaustive]
 pub struct ReplicationDestination {
     /// Mapping of source to destination application key IDs.
-    pub source_to_destination_key_mapping: BTreeMap<String, String>,
+    pub source_to_destination_key_mapping: BTreeMap<ApplicationKeyId, ApplicationKeyId>,
     #[serde(flatten)]
     unknown_fields: BTreeMap<String, serde_json::Value>,
 }
 impl ReplicationDestination {
     /// Construct destination settings from a key mapping.
-    pub fn new(mapping: BTreeMap<String, String>) -> Self {
+    pub fn new(mapping: BTreeMap<ApplicationKeyId, ApplicationKeyId>) -> Self {
         Self {
             source_to_destination_key_mapping: mapping,
             unknown_fields: BTreeMap::new(),
         }
     }
 }
-/// A replication rule. New rules are enabled at priority 128 and match all files.
+/// A replication rule. `new` enables rules at priority 128 and matches all files.
+/// Absent `isEnabled` and `priority` fields in service JSON decode to `false` and `0`;
+/// include them explicitly when deserializing stored write settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -81,7 +87,7 @@ pub struct ReplicationRule {
     /// Rule name.
     pub replication_rule_name: String,
     /// Destination bucket ID.
-    pub destination_bucket_id: String,
+    pub destination_bucket_id: BucketId,
     /// File name prefix; an empty prefix matches all files.
     #[serde(default)]
     pub file_name_prefix: String,
@@ -99,10 +105,10 @@ pub struct ReplicationRule {
 }
 impl ReplicationRule {
     /// Construct an enabled rule for a destination bucket.
-    pub fn new(name: impl Into<String>, destination: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<String>, destination: BucketId) -> Self {
         Self {
             replication_rule_name: name.into(),
-            destination_bucket_id: destination.into(),
+            destination_bucket_id: destination,
             file_name_prefix: String::new(),
             include_existing_files: false,
             is_enabled: true,
@@ -127,10 +133,7 @@ pub(super) fn validate_configuration(
     };
     let config: ReplicationConfiguration = serde_json::from_value(raw.clone())
         .map_err(|_| crate::error::Error::invalid_config("invalid replication configuration"))?;
-    let source_empty = config
-        .as_replication_source
-        .as_ref()
-        .is_none_or(|s| s.source_application_key_id.is_empty() && s.replication_rules.is_empty());
+    let source_empty = config.as_replication_source.is_none();
     if source_empty && config.as_replication_destination.is_none() {
         return Err(crate::error::Error::invalid_config(
             "empty replication configuration",
@@ -146,11 +149,11 @@ pub(super) fn validate_configuration(
         ));
     }
     if let Some(source) = config.as_replication_source
-        && (source.replication_rules.len() > 2
+        && (source.replication_rules.len() > MAX_REPLICATION_RULES
             || source
                 .replication_rules
                 .iter()
-                .any(|r| r.replication_rule_name.is_empty() || r.destination_bucket_id.is_empty()))
+                .any(|r| r.replication_rule_name.is_empty()))
     {
         return Err(crate::error::Error::invalid_config(
             "invalid replication rules",

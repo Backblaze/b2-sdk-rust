@@ -13,19 +13,20 @@
 //! // Create with Object Lock enabled; submit the retention in a later update.
 //! let mut create = BucketCreate::default();
 //! create.file_lock_enabled = Some(true);
-//! let retention = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(7))?;
+//! let retention = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(std::num::NonZeroU32::new(7).unwrap()))?;
 //! let mut set = BucketUpdate::default();
 //! set.default_retention = RetentionUpdate::Set(retention);
 //! let keep = BucketUpdate::default();
 //! let mut clear = BucketUpdate::default();
 //! clear.default_retention = RetentionUpdate::Clear;
-//! assert!(DefaultRetention::new(RetentionMode::Compliance, RetentionPeriod::Years(0)).is_err());
+//! assert!(serde_json::from_str::<DefaultRetention>(r#"{"mode":"compliance","period":{"unit":"years","duration":0}}"#).is_err());
 //! # let _ = (create, set, keep, clear);
 //! # Ok::<(), backblaze::Error>(())
 //! ```
 use crate::error::Error;
 use crate::types::RetentionMode;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::num::NonZeroU32;
 
 /// A nonzero retention period in days or years. The service enforces upper bounds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,12 +34,14 @@ use serde::{Deserialize, Serialize};
 #[non_exhaustive]
 pub enum RetentionPeriod {
     /// Retain for this many days.
-    Days(u32),
+    Days(NonZeroU32),
     /// Retain for this many years.
-    Years(u32),
+    Years(NonZeroU32),
 }
 /// A default retention mode and period for newly uploaded files.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Deserializing a write value rejects unknown modes; bucket responses preserve them through
+/// `Bucket::typed_file_lock_configuration`, but they cannot be sent back as an update.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct DefaultRetention {
     mode: RetentionMode,
@@ -60,14 +63,24 @@ impl DefaultRetention {
         &self.period
     }
     fn validate(&self) -> Result<(), Error> {
-        if matches!(
-            self.period,
-            RetentionPeriod::Days(0) | RetentionPeriod::Years(0)
-        ) || matches!(self.mode, RetentionMode::Unknown(_))
-        {
+        if matches!(self.mode, RetentionMode::Unknown(_)) {
             return Err(Error::invalid_config("invalid default retention"));
         }
         Ok(())
+    }
+}
+
+// Service responses can carry future modes; write-facing deserialization rejects them.
+#[derive(Deserialize)]
+struct ReadableDefaultRetention {
+    mode: RetentionMode,
+    period: RetentionPeriod,
+}
+
+impl<'de> Deserialize<'de> for DefaultRetention {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = ReadableDefaultRetention::deserialize(deserializer)?;
+        Self::new(raw.mode, raw.period).map_err(serde::de::Error::custom)
     }
 }
 
@@ -122,7 +135,7 @@ pub enum FileLockRead {
 pub struct FileLockConfiguration {
     /// Whether Object Lock is enabled.
     pub is_file_lock_enabled: bool,
-    /// The default retention, if both mode and unit are present.
+    /// The default retention, if both mode and unit are present. Unknown service modes are readable.
     pub default_retention: Option<DefaultRetention>,
 }
 impl crate::buckets::Bucket {
@@ -145,7 +158,11 @@ impl crate::buckets::Bucket {
             .get("defaultRetention")
             .filter(|v| !v["mode"].is_null() && !v["period"]["unit"].is_null())
             .map(|v| {
-                DefaultRetention::deserialize(v)
+                ReadableDefaultRetention::deserialize(v)
+                    .map(|raw| DefaultRetention {
+                        mode: raw.mode,
+                        period: raw.period,
+                    })
                     .map_err(|_| Error::serialization("invalid default retention response"))
             })
             .transpose()?;

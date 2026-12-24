@@ -33,6 +33,28 @@ Custom session stores that save JSON must continue to use
 A hand-edited session file with a duplicate recognized field, such as
 `authorizationToken`, is treated as invalid and causes a new authorization.
 
+### Bucket retention and replication IDs
+
+**Breaking:** `RetentionPeriod::Days` and `Years` now contain `NonZeroU32`. Construct a
+period with `NonZeroU32::new(duration)` and handle `None` for zero. Deserializing
+`DefaultRetention` for a write now rejects zero durations and unknown modes. A future
+mode returned by B2 is still readable and serializable through
+`Bucket::typed_file_lock_configuration()`, but cannot be constructed with
+`DefaultRetention::new` or sent in a bucket update.
+
+```rust,ignore
+use std::num::NonZeroU32;
+let days = NonZeroU32::new(duration).ok_or("retention must be nonzero")?;
+let retention = DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(days))?;
+```
+
+**Breaking:** `ReplicationSource::source_application_key_id` and
+`ReplicationDestination::source_to_destination_key_mapping` now use
+`ApplicationKeyId`; `ReplicationRule::destination_bucket_id` now uses `BucketId`.
+Construct IDs with `ApplicationKeyId::new(..)` and `BucketId::new(..)`, then pass them to
+the replication constructors. Read their wire values with `.as_str()` rather than
+comparing them directly with strings. Empty IDs fail during deserialization.
+
 ### Bucket request parameters
 
 The CORS, lifecycle and replication setters on `BucketCreate` and `BucketUpdate` return
