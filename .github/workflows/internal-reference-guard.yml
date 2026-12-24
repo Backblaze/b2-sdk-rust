@@ -1,6 +1,8 @@
 name: Internal reference guard
 
 on:
+  # Base checkout only; PR data is inspected, never executed.
+  # zizmor: ignore[dangerous-triggers]
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
 
