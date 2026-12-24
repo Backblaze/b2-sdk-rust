@@ -68,16 +68,31 @@ pub(crate) enum CredentialField {
     Authorization,
     Scalar,
     Composite,
+    Safe,
 }
 
-/// Matches credential names in query parameters, JSON, diagnostic text, and headers.
-pub(crate) fn credential_field(name: &str) -> Option<CredentialField> {
-    let name: String = name
+impl CredentialField {
+    pub(crate) fn is_sensitive(&self) -> bool {
+        !matches!(self, Self::Safe)
+    }
+}
+
+fn normalized_field(name: &str) -> String {
+    let mut name: String = name
         .bytes()
         .filter(|byte| !matches!(byte, b'-' | b'_'))
         .map(|byte| byte.to_ascii_lowercase() as char)
         .collect();
-    let name = name.strip_prefix("xbz").unwrap_or(&name);
+    if name.starts_with("xbz") {
+        name.drain(..3);
+    }
+    name
+}
+
+/// Matches credential names in query parameters, JSON, diagnostic text, and headers.
+pub(crate) fn credential_field(name: &str) -> Option<CredentialField> {
+    let name = normalized_field(name);
+    let name = name.as_str();
     if matches!(name, "authorization" | "proxyauthorization") {
         return Some(CredentialField::Authorization);
     }
@@ -121,6 +136,63 @@ pub(crate) fn credential_field(name: &str) -> Option<CredentialField> {
     .then_some(CredentialField::Scalar)
 }
 
+/// Names whose values are safe to retain in header or structured-field diagnostics.
+pub(crate) fn known_safe_field(name: &str) -> bool {
+    matches!(
+        normalized_field(name).as_str(),
+        "contenttype"
+            | "contentlength"
+            | "contentrange"
+            | "date"
+            | "etag"
+            | "lastmodified"
+            | "range"
+            | "accept"
+            | "acceptranges"
+            | "cachecontrol"
+            | "connection"
+            | "host"
+            | "useragent"
+            | "filename"
+            | "startfilename"
+            | "prefix"
+            | "keyname"
+            | "contentsha1"
+            | "partnumber"
+            | "fileid"
+            | "bucketid"
+            | "applicationkeyid"
+            | "filenameprefix"
+            | "nameprefix"
+            | "objectnameprefix"
+            | "accountid"
+            | "bucketname"
+            | "sourcefileid"
+            | "destinationbucketid"
+            | "largefileid"
+            | "sourceapplicationkeyid"
+            | "startapplicationkeyid"
+            | "startfileid"
+            | "nextfileid"
+            | "nextfilename"
+            | "corsrulename"
+            | "replicationrulename"
+            | "requestid"
+            | "retryafter"
+    )
+}
+
+/// Default unrecognized header and structured-field names to secret values.
+pub(crate) fn classify_field(name: &str) -> CredentialField {
+    credential_field(name).unwrap_or_else(|| {
+        if known_safe_field(name) {
+            CredentialField::Safe
+        } else {
+            CredentialField::Scalar
+        }
+    })
+}
+
 /// Preserve endpoint diagnostics while hiding credentials in URL userinfo and query parameters.
 pub(crate) fn redact_url(value: &str) -> std::borrow::Cow<'_, str> {
     let authority_start = value
@@ -153,7 +225,7 @@ pub(crate) fn redact_url(value: &str) -> std::borrow::Cow<'_, str> {
         .map(|parameter| {
             let (name, _) = parameter.split_once('=').unwrap_or((parameter, ""));
             let decoded = crate::codec::decode_info(name).unwrap_or_else(|_| name.to_owned());
-            if credential_field(&decoded).is_some() {
+            if credential_field(&decoded).is_some_and(|field| field.is_sensitive()) {
                 changed = true;
                 format!("{name}=[REDACTED]")
             } else {

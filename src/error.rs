@@ -4,7 +4,7 @@
 //! and [`Error::is_retryable`], together with a source chain and a non-exhaustive [`ErrorKind`].
 //! Response errors omit unstructured bodies and sanitize recognized credentials.
 
-use crate::secret::{CredentialField, credential_field};
+use crate::secret::{CredentialField, classify_field, credential_field};
 use crate::types::error_body::ErrorBody;
 use bytes::Bytes;
 use http::Response;
@@ -331,16 +331,16 @@ impl Error {
             add_credential(secret, &mut credentials);
         }
         if let Some(body) = &body {
-            collect_credentials(body, false, &mut credentials);
+            collect_credentials(body, false, true, &mut credentials);
         }
         if let Some((_, request_body)) = request
             && let Ok(body) = serde_json::from_slice::<Value>(request_body)
         {
-            collect_credentials(&body, false, &mut credentials);
+            collect_credentials(&body, false, false, &mut credentials);
         }
         let request_headers = request.into_iter().flat_map(|(headers, _)| headers);
         for (name, value) in response.headers().iter().chain(request_headers) {
-            if (value.is_sensitive() || credential_field(name.as_str()).is_some())
+            if (value.is_sensitive() || classify_field(name.as_str()).is_sensitive())
                 && let Ok(value) = std::str::from_utf8(value.as_bytes())
             {
                 add_credential(value, &mut credentials);
@@ -781,24 +781,56 @@ fn add_credential(secret: &str, credentials: &mut HashSet<Credential>) {
     }
 }
 
-fn collect_credentials(value: &Value, sensitive: bool, credentials: &mut HashSet<Credential>) {
+fn collect_credentials(
+    value: &Value,
+    sensitive: bool,
+    error_envelope: bool,
+    credentials: &mut HashSet<Credential>,
+) {
     match value {
         Value::Object(fields) => {
             for (name, value) in fields {
-                collect_credentials(
-                    value,
-                    sensitive || credential_field(name).is_some(),
-                    credentials,
-                );
+                // The B2 error envelope is parsed and sanitized separately below.
+                if error_envelope && matches!(name.as_str(), "code" | "message" | "status") {
+                    continue;
+                }
+                collect_field_credentials(name, value, sensitive, credentials);
             }
         }
         Value::Array(items) => {
             for item in items {
-                collect_credentials(item, sensitive, credentials);
+                collect_credentials(item, sensitive, false, credentials);
             }
         }
         Value::String(secret) if sensitive => add_credential(secret, credentials),
         _ => {}
+    }
+}
+
+fn collect_field_credentials(
+    name: &str,
+    value: &Value,
+    inherited_sensitive: bool,
+    credentials: &mut HashSet<Credential>,
+) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_field_credentials(name, item, inherited_sensitive, credentials);
+            }
+        }
+        Value::Object(_) => {
+            // fileInfo and bucketInfo contain caller-defined keys, which can collide
+            // with known-safe field names. Treat their whole maps as sensitive.
+            let sensitive = inherited_sensitive
+                || matches!(name, "fileInfo" | "bucketInfo")
+                || credential_field(name).is_some_and(|field| field.is_sensitive());
+            collect_credentials(value, sensitive, false, credentials);
+        }
+        _ => {
+            let sensitive = inherited_sensitive || classify_field(name).is_sensitive();
+            collect_credentials(value, sensitive, false, credentials);
+        }
     }
 }
 

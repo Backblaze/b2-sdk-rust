@@ -67,6 +67,34 @@ fn r2_full_payload_parses_every_accessor() {
 }
 
 #[test]
+fn safe_request_selector_does_not_mask_b2_error_code() {
+    let mut response = resp(403, r#"{"code":"access_denied","message":"denied"}"#, &[]);
+    Error::record_api_diagnostics(
+        &mut response,
+        &http::HeaderMap::new(),
+        br#"{"bucketName":"denied"}"#,
+    );
+    let error = Error::from_api_response(&response);
+    assert_eq!(error.status(), Some(403));
+    assert_eq!(error.b2_code(), Some("access_denied"));
+}
+
+#[test]
+fn caller_defined_metadata_redacts_values_even_under_safe_field_names() {
+    for (container, field) in [("fileInfo", "fileName"), ("bucketInfo", "bucketName")] {
+        let request = serde_json::json!({(container): {(field): "secret-canary"}}).to_string();
+        let mut response = resp(
+            403,
+            r#"{"code":"access_denied","message":"echoed secret-canary"}"#,
+            &[],
+        );
+        Error::record_api_diagnostics(&mut response, &http::HeaderMap::new(), request.as_bytes());
+        let error = Error::from_api_response(&response);
+        assert_redacted(&error, "secret-canary");
+    }
+}
+
+#[test]
 fn r2_missing_code_is_none_not_default() {
     let e = Error::from_api_response(&resp(500, r#"{"status":500,"message":"oops"}"#, &[]));
     assert_eq!(e.status(), Some(500));
@@ -149,6 +177,82 @@ fn api_ingress_redacts_credentials_from_structured_errors() {
     assert_eq!(error.status(), Some(403));
     assert_eq!(error.b2_code(), None);
     assert_eq!(error.request_id(), None);
+}
+
+#[test]
+fn api_ingress_redacts_unrecognized_structured_field_without_hiding_safe_values() {
+    let body = serde_json::json!({
+        "code": "access_denied",
+        "message": format!("rejected {CANARY}; content type application/test"),
+        "details": {
+            "x-acme-session-key": CANARY,
+            "content-type": "application/test",
+        },
+    });
+    let error = Error::from_api_response(&resp(403, &body.to_string(), &[]));
+    assert_redacted(&error, CANARY);
+    assert_eq!(error.b2_code(), Some("access_denied"));
+    assert_eq!(
+        error.message(),
+        "rejected [REDACTED]; content type application/test"
+    );
+}
+
+#[test]
+fn api_ingress_classifies_fields_inside_diagnostic_object_arrays() {
+    let body = serde_json::json!({
+        "code": "access_denied",
+        "message": format!("rejected {CANARY}; content type application/test"),
+        "details": [{
+            "x-acme-session-key": CANARY,
+            "content-type": "application/test",
+        }],
+    });
+    let error = Error::from_api_response(&resp(403, &body.to_string(), &[]));
+    assert_redacted(&error, CANARY);
+    assert_eq!(
+        error.message(),
+        "rejected [REDACTED]; content type application/test"
+    );
+}
+
+#[test]
+fn api_ingress_classifies_mixed_diagnostic_array_elements() {
+    let body = serde_json::json!({
+        "code": "access_denied",
+        "message": format!("rejected {CANARY}; content type application/test"),
+        "details": [
+            {"x-acme-session-key": CANARY, "content-type": "application/test"},
+            null,
+        ],
+    });
+    let error = Error::from_api_response(&resp(403, &body.to_string(), &[]));
+    assert_redacted(&error, CANARY);
+    assert_eq!(
+        error.message(),
+        "rejected [REDACTED]; content type application/test"
+    );
+}
+
+#[test]
+fn api_ingress_redacts_unrecognized_header_without_hiding_safe_values() {
+    let body = serde_json::json!({
+        "code": "access_denied",
+        "message": format!("rejected {CANARY}; content type application/test"),
+    });
+    let error = Error::from_api_response(&resp(
+        403,
+        &body.to_string(),
+        &[
+            ("x-acme-session-key", CANARY),
+            ("content-type", "application/test"),
+        ],
+    ));
+    assert_redacted(&error, CANARY);
+    assert_eq!(
+        error.message(),
+        "rejected [REDACTED]; content type application/test"
+    );
 }
 
 #[test]
