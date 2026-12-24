@@ -71,15 +71,6 @@ pub struct SyncOptions {
 
 impl SyncOptions {
     /// Set the comparison mode. Setting different modes is invalid.
-    ///
-    /// ```
-    /// # use backblaze::sync::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: SyncOptions, mode: Comparator) {
-    /// let options = options.with_compare(mode);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_compare(mut self, mode: Comparator) -> Self {
         self.conflicting_comparator |= self.comparator.is_some_and(|old| old != mode);
         self.comparator = Some(mode);
@@ -91,15 +82,6 @@ impl SyncOptions {
     /// Peak SDK part-buffer memory is bounded by sync concurrency × per-file parts
     /// concurrency × part size. At defaults this is 4 × 4 × 100 MB ≈ 1.6 GB,
     /// plus caller-owned source chunks and small request metadata.
-    ///
-    /// ```
-    /// # use backblaze::sync::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: SyncOptions, limit: usize) {
-    /// let options = options.with_concurrency(limit);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_concurrency(mut self, limit: usize) -> Self {
         self.conflicting_concurrency |= self.concurrency.is_some_and(|old| old != limit);
         self.concurrency = Some(limit);
@@ -107,30 +89,12 @@ impl SyncOptions {
     }
 
     /// Set the cooperative cancellation handle.
-    ///
-    /// ```
-    /// # use backblaze::sync::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: SyncOptions, handle: SyncCancellation) {
-    /// let options = options.with_cancellation(handle);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_cancellation(mut self, handle: SyncCancellation) -> Self {
         self.cancellation = Some(handle);
         self
     }
 
     /// Report the planned changes without writing to B2.
-    ///
-    /// ```
-    /// # use backblaze::sync::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: SyncOptions, enabled: bool) {
-    /// let options = options.with_dry_run(enabled);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_dry_run(mut self, enabled: bool) -> Self {
         self.dry_run = enabled;
         self

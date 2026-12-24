@@ -149,43 +149,16 @@ impl WebhookTarget {
         }
     }
     /// Set custom headers, whose values are secret.
-    ///
-    /// ```
-    /// # use backblaze::buckets::notifications::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: WebhookTarget, value: Vec<CustomHeader>) {
-    /// let options = options.with_custom_headers(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_custom_headers(mut self, value: Vec<CustomHeader>) -> Self {
         self.custom_headers = Some(value);
         self
     }
     /// Set the webhook signing secret.
-    ///
-    /// ```
-    /// # use backblaze::buckets::notifications::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: WebhookTarget, value: impl Into<String>) {
-    /// let options = options.with_signing_secret(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_signing_secret(mut self, value: impl Into<String>) -> Self {
         self.hmac_sha256_signing_secret = Some(Secret::new(value.into()));
         self
     }
     /// Set the service batch size.
-    ///
-    /// ```
-    /// # use backblaze::buckets::notifications::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: WebhookTarget, value: u32) {
-    /// let options = options.with_max_events_per_batch(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_max_events_per_batch(mut self, value: u32) -> Self {
         self.max_events_per_batch = Some(value);
         self

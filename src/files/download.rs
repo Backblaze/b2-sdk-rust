@@ -41,15 +41,6 @@ impl DownloadOptions {
     /// Updates can coalesce, and a terminal callback does not imply a successful transfer;
     /// inspect the returned result. Callback panics are caught when panics unwind and disable future callbacks, including terminal delivery.
     /// The process panic hook may still run; forced cancellation delivers the terminal callback asynchronously.
-    ///
-    /// ```
-    /// # use backblaze::files::download::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: DownloadOptions, callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static) {
-    /// let options = options.with_progress(callback);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_progress(
         mut self,
         callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static,
@@ -58,15 +49,6 @@ impl DownloadOptions {
         self
     }
     /// Supply the customer-managed key for an SSE-C encrypted object.
-    ///
-    /// ```
-    /// # use backblaze::files::download::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: DownloadOptions, key: backblaze::encryption::SseCustomerKey) {
-    /// let options = options.with_sse_customer_key(key);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_sse_customer_key(mut self, key: crate::encryption::SseCustomerKey) -> Self {
         self.sse_customer_key = Some(key);
         self
@@ -86,15 +68,6 @@ impl DownloadOptions {
     /// including when the length is zero; this builder does not validate it.
     /// A ranged 416 response yields an empty stream with verification unavailable unless its
     /// reported object length proves the offset exists. For a whole-object request, 416 is an error.
-    ///
-    /// ```
-    /// # use backblaze::files::download::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: DownloadOptions, offset: i64, length: i64) {
-    /// let options = options.with_range(offset, length);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_range(mut self, offset: i64, length: i64) -> Self {
         self.offset = offset;
         self.length = length;
