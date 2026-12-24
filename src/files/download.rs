@@ -1,4 +1,6 @@
 //! Streaming file downloads by name.
+pub(super) const DOWNLOAD_ATTEMPT_BUDGET: u32 = 20;
+
 use crate::client::Client;
 use crate::error::Error;
 use crate::files::FilesClient;
@@ -29,7 +31,7 @@ impl Default for DownloadOptions {
             length: -1,
             sse_customer_key: None,
             allow_resume: true,
-            attempt_budget: 20,
+            attempt_budget: DOWNLOAD_ATTEMPT_BUDGET,
             progress_callback: None,
         }
     }
@@ -285,7 +287,7 @@ impl DownloadReader {
         let Some(client) = self.client.clone() else {
             return Err(original);
         };
-        if self.attempts >= 20 {
+        if self.attempts >= DOWNLOAD_ATTEMPT_BUDGET {
             return Err(original);
         }
         let start = self
@@ -311,7 +313,7 @@ impl DownloadReader {
         crate::log::CallLog {
             file_id: Some(id.as_str()),
             attempt: Some(attempts),
-            max_attempts: Some(20),
+            max_attempts: Some(DOWNLOAD_ATTEMPT_BUDGET),
             bytes: usize::try_from(remaining).ok(),
             ..Default::default()
         }
@@ -321,7 +323,12 @@ impl DownloadReader {
         self.resume = Some(Box::pin(async move {
             client.download_retry_delay(attempts).await;
             let (result, used) = client
-                .download_with_retry(&path, Some(&range), 20 - attempts, sse_headers.as_ref())
+                .download_with_retry(
+                    &path,
+                    Some(&range),
+                    DOWNLOAD_ATTEMPT_BUDGET - attempts,
+                    sse_headers.as_ref(),
+                )
                 .await;
             let result = match result {
                 Ok(response) if !response.status().is_success() => Err(client
@@ -673,7 +680,13 @@ impl FilesClient {
         let headers = customer_key.as_ref().map(|key| key.headers()).transpose()?;
         let (response, _) = self
             .client
-            .download_with_method(http::Method::HEAD, path, None, 20, headers.as_ref())
+            .download_with_method(
+                http::Method::HEAD,
+                path,
+                None,
+                DOWNLOAD_ATTEMPT_BUDGET,
+                headers.as_ref(),
+            )
             .await;
         let response = response?;
         if !response.status().is_success() {

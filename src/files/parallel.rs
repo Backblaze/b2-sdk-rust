@@ -16,7 +16,9 @@ use crate::client::Client;
 use crate::encryption::SseCustomerKey;
 use crate::error::Error;
 use crate::files::FilesClient;
-use crate::files::download::{DownloadMetadata, DownloadOptions, Verification};
+use crate::files::download::{
+    DOWNLOAD_ATTEMPT_BUDGET, DownloadMetadata, DownloadOptions, Verification,
+};
 use crate::types::{BucketName, FileId};
 use bytes::{Bytes, BytesMut};
 use futures_util::stream::FuturesUnordered;
@@ -92,7 +94,10 @@ impl ParallelDownloadOptions {
         self.progress_callback = Some(crate::progress::Callback::new(callback));
         self
     }
-    /// Set the chunk size in bytes; zero is invalid.
+    /// Set the chunk size in bytes (1 through `isize::MAX`).
+    ///
+    /// This setter accepts any value. [`FilesClient::parallel_download`] returns
+    /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
     ///
     /// ```
     /// # use backblaze::files::parallel::*;
@@ -107,6 +112,9 @@ impl ParallelDownloadOptions {
         self
     }
     /// Set the maximum number of buffered or in-flight chunks (1 through 32).
+    ///
+    /// This setter accepts any value. [`FilesClient::parallel_download`] returns
+    /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
     ///
     /// ```
     /// # use backblaze::files::parallel::*;
@@ -139,6 +147,15 @@ impl ParallelDownloadOptions {
 type ChunkFuture =
     Pin<Box<dyn Future<Output = (u64, Result<(Bytes, Option<String>), Error>)> + Send>>;
 
+enum ProgressState {
+    Disabled,
+    Reporting(crate::progress::ProgressGuard),
+    Finishing {
+        terminal: Option<Result<Bytes, Error>>,
+        future: Pin<Box<dyn Future<Output = ()> + Send>>,
+    },
+}
+
 /// An ordered, bounded stream of a single pinned file version.
 pub struct ParallelDownload {
     client: Client,
@@ -153,12 +170,11 @@ pub struct ParallelDownload {
     ready: BTreeMap<u64, Bytes>,
     in_flight: FuturesUnordered<ChunkFuture>,
     hash: Sha1,
+    hashed_in_chunk: usize,
     expected_sha1: Option<String>,
     verification: Verification,
     finished: bool,
-    progress: Option<crate::progress::ProgressGuard>,
-    progress_finish: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
-    progress_terminal: Option<Option<Result<Bytes, Error>>>,
+    progress: ProgressState,
 }
 impl ParallelDownload {
     /// Metadata for the pinned version.
@@ -224,9 +240,20 @@ impl ParallelDownload {
             }
             self.schedule();
             let next = self.next_to_emit;
+            if let Some(bytes) = self.ready.get(&next) {
+                let end = (self.hashed_in_chunk + 1024 * 1024).min(bytes.len());
+                let slice = bytes.slice(self.hashed_in_chunk..end);
+                let complete = end == bytes.len();
+                self.hash.update(&slice);
+                self.hashed_in_chunk = end;
+                if !complete {
+                    cx.waker().wake_by_ref();
+                    return Poll::Pending;
+                }
+            }
             if let Some(bytes) = self.ready.remove(&next) {
+                self.hashed_in_chunk = 0;
                 self.next_to_emit += 1;
-                self.hash.update(&bytes);
                 if self.next_to_emit == self.count {
                     return Poll::Ready(Some(self.finish_verification().map(|()| bytes)));
                 }
@@ -265,41 +292,36 @@ impl ParallelDownload {
         cx: &mut Context<'_>,
         terminal: Option<Result<Bytes, Error>>,
     ) -> Poll<Option<Result<Bytes, Error>>> {
-        if self.progress_terminal.is_none() {
-            if let Some(mut guard) = self.progress.take() {
-                self.progress_terminal = Some(terminal);
-                self.progress_finish = Some(Box::pin(async move {
+        let state = std::mem::replace(&mut self.progress, ProgressState::Disabled);
+        let (terminal, mut future) = match state {
+            ProgressState::Disabled => return Poll::Ready(terminal),
+            ProgressState::Reporting(mut guard) => (
+                terminal,
+                Box::pin(async move {
                     guard.finish().await;
-                }));
-            } else {
-                return Poll::Ready(terminal);
+                }) as Pin<Box<dyn Future<Output = ()> + Send>>,
+            ),
+            ProgressState::Finishing { terminal, future } => (terminal, future),
+        };
+        match future.as_mut().poll(cx) {
+            Poll::Pending => {
+                self.progress = ProgressState::Finishing { terminal, future };
+                Poll::Pending
             }
-        }
-        match self
-            .progress_finish
-            .as_mut()
-            .expect("progress finish exists")
-            .as_mut()
-            .poll(cx)
-        {
-            Poll::Pending => Poll::Pending,
-            Poll::Ready(()) => {
-                self.progress_finish = None;
-                Poll::Ready(self.progress_terminal.take().expect("terminal exists"))
-            }
+            Poll::Ready(()) => Poll::Ready(terminal),
         }
     }
 }
 impl Stream for ParallelDownload {
     type Item = Result<Bytes, Error>;
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        if self.progress_terminal.is_some() {
+        if matches!(self.progress, ProgressState::Finishing { .. }) {
             return self.poll_terminal(cx, None);
         }
         match self.as_mut().poll_unmetered(cx) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Some(Ok(bytes))) => {
-                if let Some(guard) = &self.progress {
+                if let ProgressState::Reporting(guard) = &self.progress {
                     guard.reporter().add(bytes.len() as u64);
                 }
                 Poll::Ready(Some(Ok(bytes)))
@@ -333,7 +355,7 @@ async fn fetch_pinned_chunk(
     mut attempts: u32,
 ) -> Result<(Bytes, Option<String>), Error> {
     loop {
-        if attempts >= 20 {
+        if attempts >= DOWNLOAD_ATTEMPT_BUDGET {
             return Err(Error::stream_io("parallel download retry budget exhausted"));
         }
         if attempts > 0 {
@@ -342,7 +364,7 @@ async fn fetch_pinned_chunk(
         let mut options = DownloadOptions::default()
             .with_range(start as i64, (end - start + 1) as i64)
             .without_resume()
-            .attempt_budget(20 - attempts);
+            .attempt_budget(DOWNLOAD_ATTEMPT_BUDGET - attempts);
         if let Some(key) = key.clone() {
             options = options.with_sse_customer_key(key);
         }
@@ -372,7 +394,7 @@ async fn fetch_pinned_chunk(
                     crate::ErrorKind::Transport
                         | crate::ErrorKind::Timeout
                         | crate::ErrorKind::StreamIo
-                ) && attempts < 20 =>
+                ) && attempts < DOWNLOAD_ATTEMPT_BUDGET =>
             {
                 continue;
             }
@@ -438,6 +460,10 @@ pub(crate) fn head_metadata(
 
 impl FilesClient {
     /// Download one version concurrently in bounded, ordered chunks.
+    ///
+    /// Chunk size must be 1 through `isize::MAX`, and concurrency must be 1 through 32.
+    /// Invalid options return [`crate::ErrorKind::InvalidConfig`] before sending a request.
+    ///
     /// Dropping the stream drops all in-flight request futures; callers may apply their own deadline.
     pub async fn parallel_download(
         &self,
@@ -453,7 +479,7 @@ impl FilesClient {
                         .reporter()
                         .set_total(Some(stream.metadata.content_length));
                 }
-                stream.progress = guard;
+                stream.progress = guard.map_or(ProgressState::Disabled, ProgressState::Reporting);
                 Ok(stream)
             }
             Err(error) => {
@@ -524,7 +550,7 @@ impl FilesClient {
                     Ok(bytes) => (bytes, None),
                     Err(error)
                         if total > 0
-                            && attempts < 20
+                            && attempts < DOWNLOAD_ATTEMPT_BUDGET
                             && matches!(
                                 error.kind(),
                                 crate::ErrorKind::Transport
@@ -586,12 +612,11 @@ impl FilesClient {
             ready,
             in_flight: FuturesUnordered::new(),
             hash: Sha1::new(),
+            hashed_in_chunk: 0,
             expected_sha1,
             verification: Verification::Pending,
             finished: false,
-            progress: None,
-            progress_finish: None,
-            progress_terminal: None,
+            progress: ProgressState::Disabled,
         };
         if count == 0 {
             stream.finish_verification()?;
