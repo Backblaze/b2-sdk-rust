@@ -13,7 +13,7 @@ Minimum supported Rust version: **1.88.0**.
 
 ```toml
 [dependencies]
-backblaze = "0.1"
+backblaze = "0.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
 bytes = "1" # the quick start uses `bytes::Bytes`
 ```

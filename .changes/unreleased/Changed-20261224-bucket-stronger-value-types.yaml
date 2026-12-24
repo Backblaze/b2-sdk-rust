@@ -1,7 +1,0 @@
-kind: Changed
-body: >-
-  **Breaking:** Bucket default-retention periods now use NonZeroU32 and write-value decoding
-  rejects zero durations and unknown modes. Replication configuration IDs now use
-  ApplicationKeyId and BucketId, including mapping keys and values; construct the IDs
-  explicitly and use as_str() to access their wire values. Empty IDs fail on decode.
-time: 2026-12-24T16:00:03Z

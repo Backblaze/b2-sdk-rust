@@ -1,3 +1,0 @@
-kind: Fixed
-body: Document that webhook events without an `eventId` parse with an empty `event_id`, which must not be used as a deduplication key. Parsing is unchanged.
-time: 2026-12-23T00:00:00Z

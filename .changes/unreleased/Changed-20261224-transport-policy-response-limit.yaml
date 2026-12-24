@@ -1,3 +1,0 @@
-time: 2026-12-24T16:07:54Z
-kind: Changed
-body: "**Breaking:** HostPolicy has a consistent variant shape across build profiles; buffered API response limits are configurable and enforced while reading, with the existing 256 MiB default."

@@ -1,9 +1,0 @@
-kind: Changed
-body: >-
-  **Breaking:** `StoredSession::authorization_token` and
-  `AuthorizeAccountResponse::authorization_token` are now `Secret<String>`, matching
-  `UploadUrlResponse`. Read the value with `.expose()` and construct it with `Secret::new(..)`.
-  Check calls to `to_string()` and `format!` by hand: they still compile and now return `[REDACTED]`.
-  Files written by earlier releases still load. A hand-edited session file with a duplicate recognized
-  field is now treated as invalid, which causes a new authorization.
-time: 2026-12-23T16:14:22Z

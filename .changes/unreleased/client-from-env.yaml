@@ -1,2 +1,0 @@
-kind: Added
-body: "Add Client::from_env() to construct a client from B2_APPLICATION_KEY_ID / B2_APPLICATION_KEY."
