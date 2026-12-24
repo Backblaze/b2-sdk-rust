@@ -40,19 +40,19 @@ content identity (R9). B2 normally reports `contentSha1: "none"` for large files
 can leave a resumed finish unresolved even when it succeeded. A lookup 404 or inconclusive identity
 preserves the original timeout. Other lookup errors propagate.
 
-Sources: Core SDKs page §9 (defaults) and the Go SDK retry behavior (blazer `base/base.go`
+Sources: the documented SDK policy (defaults) and the Go SDK retry behavior (blazer `base/base.go`
 `Action`/`MaxRetries`/`Backoff`/`parseRetryAfterSeconds`, `b2/backend.go` `withBackoff`/`withReauth`,
 `internal/retry/retry.go`); the B2 error-code table; the agent-readiness research §3.4–3.5. Where the
-research disagrees (base 500ms, cap 32s, fail-fast on a large `Retry-After`), the Core SDKs page wins: 1s
+research disagrees (base 500ms, cap 32s, fail-fast on a large `Retry-After`), the documented SDK policy wins: 1s
 base, 64s cap, clamp.
 
-Deliberate divergences from blazer, all following Core SDKs §9 (the stated parity target for defaults, and
-the page wins over the Go guide): (1) blazer caps `Retry-After` at 30s (`base/base.go`
+Deliberate divergences from blazer, all following the documented SDK policy (the stated parity target for defaults, and
+the documented defaults take precedence over the Go guide): (1) blazer caps `Retry-After` at 30s (`base/base.go`
 `parseRetryAfterSeconds`, `Backoff`; `internal/retry` `Backoff` also caps at 30s); this SDK clamps at 64s.
 (2) Blazer's base delay is 500ms doubling, with +/-1% jitter (`internal/retry/retry.go` `Backoff`,
 `Jitter`); this SDK starts at 1s with the jitter in R5. (3) Blazer's `MaxRetries` is 5 (API) / 20
 (upload, download) retries after the first attempt, i.e. 6 / 21 attempts; this SDK counts total tries
-(5 / 20) per Core SDKs §9.
+(5 / 20) per the documented SDK policy.
 
 ## Requirements
 
@@ -91,13 +91,13 @@ the page wins over the Go guide): (1) blazer caps `Retry-After` at 30s (`base/ba
 - **R5.** The executor MUST retry up to 5 tries for API calls and 20 for uploads and downloads, with
   exponential backoff starting at 1s, doubling each try, capped at 64s, with +/-10% multiplicative jitter
   (the final sleep never exceeds 64s). The jitter width is a recommendation: blazer uses +/-1%
-  (`internal/retry/retry.go` `Jitter`), too narrow to spread a thundering herd; Core SDKs says only
-  "small jitter". Try counts follow Core SDKs (see divergence note above). — Verify: a
+  (`internal/retry/retry.go` `Jitter`), too narrow to spread a thundering herd; the policy specifies only
+  "small jitter". Try counts follow the documented SDK policy (see divergence note above). — Verify: a
   mock-clock test scripts a failure sequence and asserts the exact try counts (5 and 20) and that the
   sleep before retry n lies within `[0.9, 1.1] * min(64s, 1s * 2^(n-1))`, capped at 64s.
 - **R6.** When a response carries `Retry-After`, the executor MUST sleep that duration instead of the
   computed backoff, clamped to 64s (`Retry-After: 3` sleeps 3s; `Retry-After: 3600` sleeps 64s). The 64s
-  clamp is the deliberate choice per Core SDKs §9 (blazer clamps at 30s, `base/base.go`
+  clamp is the deliberate choice per the documented SDK policy (blazer clamps at 30s, `base/base.go`
   `parseRetryAfterSeconds`). A `Retry-After` is honored only on 408, 429 and 5xx responses; blazer treats a
   positive `Retry-After` on any status as retryable (`Action`, `e.retry > 0`), which this SDK narrows so a
   4xx stays permanent. —
@@ -152,8 +152,7 @@ the page wins over the Go guide): (1) blazer caps `Retry-After` at 30s (`base/ba
 Error construction from a response lives here and parses the B2 JSON through the types in
 `foundation/core-types`.
 
-`src/retry/` holds the executor: `RetryPolicy` (tries, base, cap, jitter, retry-after cap, defaults from
-§9), an injectable `Clock`/`Sleeper` trait so tests record sleeps with a mock, and the `Idempotency` and
+`src/retry/` holds the executor: `RetryPolicy` (tries, base, cap, jitter, retry-after cap, the documented defaults), an injectable `Clock`/`Sleeper` trait so tests record sleeps with a mock, and the `Idempotency` and
 `CallClass` (`Api`, `Transfer`, `Upload`) markers each feature passes with its call. The loop is
 `async` on tokio, runs one attempt, classifies the result, and either returns, sleeps and retries, renews
 the upload URL, or hands a 401 to the refresh gate. Upload URL renewal and the finish reconciliation are
@@ -168,11 +167,11 @@ deterministic tests.
 | No `anyhow` or `reqwest::Error` in public API | R4 |
 | Credentials never in errors | R4 (secret canary) |
 | Testable without real sleeping | R5, R6 via the injectable clock |
-| Core SDKs §9 defaults win | R5, R6 (1s, 64s, 5 and 20 tries, clamp) |
+| documented SDK defaults | R5, R6 (1s, 64s, 5 and 20 tries, clamp) |
 
 ## Open questions from the intent
 
-- `Retry-After` above the cap: resolved — clamp to 64s, the deliberate Core SDKs §9 choice; blazer clamps
+- `Retry-After` above the cap: resolved — clamp to 64s, the deliberate policy choice; blazer clamps
   at 30s (`base/base.go` `parseRetryAfterSeconds`), and the Go guide says 30s. (R6)
 - Non-idempotent calls after a read timeout: resolved — not retried; only pre-transmission failures or an
   explicit 408/429/503; idempotent set copied from blazer `Idempotent` (`base/base.go`), which treats

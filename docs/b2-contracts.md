@@ -22,7 +22,7 @@ exist when the capability lands.
 Evidence kinds: **docs** (B2 API documentation), **reference** (`b2-sdk-python` or the `b2` CLI, pinned to a
 commit), **blazer** (the Go SDK, the parity target the specs were checked against), **live** (observed
 against B2, with the date), **simulator** (the in-crate simulator, see `client-simulator`). When two sources
-disagree, keep both and say which one the Rust SDK follows and why. The Core SDKs page (§9) wins over blazer
+disagree, keep both and say which one the Rust SDK follows and why. The documented SDK policy wins over blazer
 for defaults.
 
 ## Deliberate differences from blazer
@@ -31,10 +31,10 @@ The specs chose these on purpose; do not "fix" them toward blazer.
 
 | Area | blazer | Rust SDK | Why / spec |
 | --- | --- | --- | --- |
-| Space in a name | `url.QueryEscape`: `+` | `%20`, `/` kept literal | Core SDKs §9; `files-upload`, `urls-native-download` |
-| `Retry-After` cap | 30s | clamp to 64s | Core SDKs §9; `foundation/errors-retries` R6 |
+| Space in a name | `url.QueryEscape`: `+` | `%20`, `/` kept literal | the documented SDK policy; `files-upload`, `urls-native-download` |
+| `Retry-After` cap | 30s | clamp to 64s | the documented SDK policy; `foundation/errors-retries` R6 |
 | Backoff | 500ms base, +/-1% jitter | 1s base, 64s cap, +/-10% jitter | `foundation/errors-retries` R5 |
-| Try counts | 5 / 20 retries after the first attempt (6 / 21 tries) | 5 / 20 total tries | Core SDKs §9 |
+| Try counts | 5 / 20 retries after the first attempt (6 / 21 tries) | 5 / 20 total tries | the documented SDK policy |
 | `Retry-After` scope | positive value on any status retries | honored only on 408, 429 and 5xx | `foundation/errors-retries` R6 |
 | 401 handling | reauthorize on any 401 | reauthorize only for `expired_auth_token` or `bad_auth_token` | `foundation/transport-auth` R4 |
 | Host validation | scheme only | `https`, port 443, documented B2 API, download, S3 and upload-pod host patterns, no redirects | `foundation/transport-auth` R6 |

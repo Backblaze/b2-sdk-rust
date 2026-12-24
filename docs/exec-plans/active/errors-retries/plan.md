@@ -23,7 +23,7 @@ Wave: 0. Depends on: core-types.
 2. Parse B2 error JSON via core-types and the `Retry-After` (integer seconds; HTTP-date accepted) and `X-Bz-Request-Id` headers; non-JSON body becomes message; missing field is `None` (R2).
 3. One classification function over (status, code, transport failure); `is_retryable()` per the B2 error-code table; 401 expiry codes not retried here (R3).
 4. `source()` chain preserved without exposing `reqwest::Error`; wire the shared secret-canary over every `ErrorKind` (R4).
-5. `RetryPolicy` defaults from Core SDKs §9 (5 API / 20 transfer tries, 1s base, x2, 64s cap, +/-10% jitter, final sleep <= 64s); injectable clock and seedable RNG (R5).
+5. `RetryPolicy` defaults from the documented SDK policy (5 API / 20 transfer tries, 1s base, x2, 64s cap, +/-10% jitter, final sleep <= 64s); injectable clock and seedable RNG (R5).
 6. `Retry-After` overrides backoff, clamped to 64s, honored only on 408/429/5xx (R6).
 7. Upload failure path: discard URL, call `b2_get_upload_url`/`b2_get_upload_part_url` up to 5 times, never `b2_authorize_account`; 429 or positive `Retry-After` retries the same URL; `more than one upload using auth token` 400 renews (R7).
 8. Replayable-body check and idempotency classes (blazer's `Idempotent` list; unknown defaults to non-idempotent; non-idempotent retried only on pre-transmission failure or explicit 408/429/503) (R8).

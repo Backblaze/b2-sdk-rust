@@ -32,13 +32,13 @@ representation internal.
 
 | Decision | Choice | Source |
 | --- | --- | --- |
-| API | B2 Native API `/b2api/v4/` only | Core SDKs page §1; Go/Python are Native-API SDKs |
+| API | B2 Native API `/b2api/v4/` only | the B2 Native API documentation; Go/Python are Native-API SDKs |
 | Async | `tokio` core, async-first; a blocking facade is a later feature | async Rust norm; reqwest is tokio-based |
 | HTTP/TLS | `reqwest` and a raw-path Hyper client behind `HttpTransport`; `rustls` default | testable transport seam, like blazer's |
 | Concurrency | `Client` is `Clone` + `Send` + `Sync`, cheap (`Arc<ClientInner>`), concrete (no type params) | Rust API Guidelines |
 | Errors | one public `Error` (boxed inner) with classification accessors; no third-party error in the public API | — |
 | Secrets | keys and tokens in redacting wrapper types; headers marked sensitive; `#![forbid(unsafe_code)]` | AGENTS.md |
-| Defaults | retry/backoff/page-size/part-size follow the Core SDKs page §9 (Go/Python), not external research where they conflict | Core SDKs page §9 |
+| Defaults | retry/backoff/page-size/part-size follow the documented SDK policy (Go/Python), not external research where they conflict | the documented SDK policy |
 
 ## Module map
 

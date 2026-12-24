@@ -39,9 +39,9 @@ single upload. A part-sized stream with more data is a large file with at least 
 than 10,000 parts of the chosen size fails when part 10,001 is reached, so pick a part size for the
 expected maximum. Peak memory is `concurrency x part size` plus one slab being filled. A failed part is retried from its buffered slab only; a source read error is non-retryable.
 
-Sources: Core SDKs page §9 (part size, checksums), Go SDK usage guide "Stream uploads with io.Reader"
+Sources: the documented SDK policy (part size, checksums), Go SDK usage guide "Stream uploads with io.Reader"
 (`Writer.Write`, `ReadFrom`, buffering), wire rules on exact length and large-file checksum. Where the
-research and the Core SDKs page disagree, the Core SDKs page wins.
+research and the documented SDK policy disagree, the documented SDK policy wins.
 
 Verified against blazer: a non-seekable source is copied through a per-chunk buffer so the part SHA-1 and
 exact `Content-Length` are known before the request (`b2/writer.go` `ReadFrom` falls back to `copyContext`, buffers in

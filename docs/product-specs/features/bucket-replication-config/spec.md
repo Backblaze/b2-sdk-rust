@@ -28,9 +28,9 @@ Does not create or validate the application keys the configuration names, and do
 ## Limits & caveats
 An empty configuration (both sides absent) is rejected locally with `InvalidConfig`, matching blazer's `validateReplicationConfiguration` (`b2/baseline.go:326-334`): a configuration is empty when it has no source (no `sourceApplicationKeyId` and no rules) and no destination. A partial update needs a readable existing configuration; without the read capabilities it returns an error rather than risking the other side. A source supports at most two rules (blazer enforces this in the helper only, `b2/replication.go:20-27,208-210`; the direct path leaves it to the service). The simulator does not enforce replication.
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes and behavior were verified against blazer
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes and behavior were verified against blazer
 (`internal/b2types/b2types.go`, `b2/baseline.go`, `b2/replication.go`, `docs/b2-contracts.md`; path:line cited per
 requirement); Rust-specific choices are verified as described by each requirement.
 

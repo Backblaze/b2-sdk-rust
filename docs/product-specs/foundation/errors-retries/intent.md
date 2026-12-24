@@ -25,7 +25,7 @@ executor before any feature is written.
 ## Proposed outcome
 A single public `Error` that is small (boxed inner, at most 16 bytes), carries the HTTP status, the B2
 error code, the request ID and any `Retry-After`, exposes `is_retryable()`, and preserves the underlying
-cause through `source()`. An operation-level retry executor applies the Core SDKs defaults: retry on 408,
+cause through `source()`. An operation-level retry executor applies the documented SDK policy defaults: retry on 408,
 429, 500, 502, 503, 504 and network failures, 5 tries for API calls and 20 for transfers, exponential
 backoff from 1s to a 64s cap with jitter, and `Retry-After` obeyed up to 64s. On an upload failure it
 fetches a fresh upload URL instead of logging in again, retries only replayable bodies and idempotent
@@ -43,11 +43,11 @@ calls, and reconciles `b2_finish_large_file` through `b2_get_file_info`.
   through `source()`.
 - Credentials never appear in an error string, `Debug` or `Display` (see `foundation/transport-auth`).
 - Retry timing is testable without real sleeping, through an injectable clock.
-- Defaults follow the Core SDKs page §9; where the external research differs, the Core SDKs page wins.
+- Defaults follow the documented SDK policy; where the external research differs, the documented SDK policy wins.
 
 ## Open questions
 - Whether `Retry-After` above the 64s cap is clamped or fails fast. Resolved: clamp to 64s, the deliberate
-  Core SDKs §9 choice (blazer clamps at 30s, `base/base.go` `parseRetryAfterSeconds`); spec R6.
+  the documented SDK policy choice (blazer clamps at 30s, `base/base.go` `parseRetryAfterSeconds`); spec R6.
 - Whether non-idempotent calls (`b2_create_key`, `b2_hide_file`, and every call outside blazer's
   `Idempotent` set in `base/base.go`) are retried after a read timeout. Resolved: no, only on
   pre-transmission failure or an explicit 408/429/503; spec R8.

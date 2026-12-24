@@ -36,14 +36,14 @@ with high concurrency can exhaust memory; callers choose both. Unknown-length so
 may retain one lookahead slab, as specified in `large-unbound-incremental` R7. Parts complete out of
 order, but the finish call is always ordered. Upload URLs are not shared between in-flight parts.
 
-Sources: Core SDKs page §9 (parts at once, a small pool such as 4), the Go SDK usage guide
-(`ConcurrentUploads`), Gemini §3.2 (bounded concurrency, cancellation safety). Where the research and the
-Core SDKs page disagree, the Core SDKs page wins.
+Sources: the documented SDK policy (parts at once, a small pool such as 4), the Go SDK usage guide
+(`ConcurrentUploads`), Gemini §3.2 (bounded concurrency, cancellation safety). Where sources disagree,
+this spec’s stated values take precedence.
 
 Verified against blazer: each worker holds its own part URL (`b2/writer.go:638-650`, `uploadChunk`); results are
 recorded by part index so finish is ordered (`base/base.go` `FinishLargeFile`); a failed part gets a fresh part URL
 that later parts keep (`b2/writer.go:1076-1115`, `docs/b2-contracts.md` Retries). Corrected: blazer's
-`ConcurrentUploads` default is 1, not 4 (`b2/writer.go:638-641`); 4 is the Core SDKs recommendation. Blazer has no
+`ConcurrentUploads` default is 1, not 4 (`b2/writer.go:638-641`); 4 is the documented recommendation. Blazer has no
 upper cap; the 1..=32 range is a recommendation (blazer silent, unverified live).
 
 ## Requirements

@@ -17,7 +17,7 @@ guessing. This document resolves every such decision so the next run implements 
 Each resolution below **is the contract**. Where it changes a spec, update that spec's
 *Open questions* / *Areas of concern* section to `Resolved: see decisions.md §Dn` as you implement —
 do not leave a contradiction in the spec. Resolutions were taken against the Go SDK (blazer, with
-`file:line` citations) where blazer settles the question, and by recommendation + the Core SDKs page
+`file:line` citations) where blazer settles the question, and by recommendation + the defaults stated in these specs
 where it does not. Follow the lean-code ladder (reuse / stdlib / minimum code; no new dependency for a
 small need).
 

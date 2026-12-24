@@ -33,7 +33,7 @@ header total. `contentSha1` is `none` for a large file, so `Sha1Digest` parsing 
 `hex_digits_at_end` placeholders as distinct states rather than a digest. Unknown enum values round-trip
 unchanged, so a caller matching on a known variant must keep a wildcard arm.
 
-Sources: Core SDKs page §9 and the Go SDK usage guide (file-name and info-header rules, sizes); the
+Sources: the documented SDK policy and the Go SDK usage guide (file-name and info-header rules, sizes); the
 agent-readiness research §3.1 and §3.13 (newtypes, extensible enums, v4 fixtures). The fixtures are the
 source of truth when memory or documentation of v1 to v3 shapes conflicts with v4.
 
@@ -70,7 +70,7 @@ source of truth when memory or documentation of v1 to v3 shapes conflicts with v
   `base/strings.go` (`escape` = `url.QueryEscape` with `%2F` restored to `/`, `unescape` =
   `url.QueryUnescape`) and `base/filename_escaping_wire_test.go` (`dir/a%b+c#d?e.txt` encodes to
   `dir/a%25b%2Bc%23d%3Fe.txt`). One deliberate divergence: blazer's `QueryEscape` emits `+` for a space,
-  whereas this SDK emits `%20` per Core SDKs / B2 docs, which is unambiguous and decodes identically.
+  whereas this SDK emits `%20` per the documented SDK policy / B2 docs, which is unambiguous and decodes identically.
   Blazer applies the same `escape` (so `/` stays raw) to info names and values (`base/base.go` upload
   headers, download info parsing); this SDK encodes `/` as `%2F` there, which decodes identically
   (recommendation). — Verify: a proptest asserts `decode(encode(name)) == name` for arbitrary valid UTF-8 names up to 1,024

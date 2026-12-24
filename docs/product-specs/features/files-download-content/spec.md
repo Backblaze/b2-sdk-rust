@@ -41,8 +41,8 @@ visible version can change between calls; pin by ID when that matters. A missing
 
 Sources: blazer `b2/reader.go`, `b2/b2.go`, `base/base.go` (`downloadFile`, `validateRangeResponse`,
 `newFileReader`), `docs/b2-contracts.md` "Downloads"; Go SDK usage guide, "Download files" and range
-validation; Core SDKs page §9 (20 tries for downloads, verify SHA-1 on full downloads). Where sources
-disagree, blazer is the parity target and the Core SDKs page wins on retry defaults.
+validation; the documented SDK policy (20 tries for downloads, verify SHA-1 on full downloads). Where sources
+disagree, blazer is the parity target and the documented SDK policy wins on retry defaults.
 
 ## Requirements
 
@@ -99,7 +99,7 @@ disagree, blazer is the parity target and the Core SDKs page wins on retry defau
   Verify: `gzip_content_encoding_not_decoded` asserting byte equality with a gzip body, and a request-header
   assertion on `Accept-Encoding`.
 - **R8.** A mid-stream network failure or short body MUST be retried within the download try budget of
-  `foundation/errors-retries` (20 tries per Core SDKs §9, counted for the whole operation) by re-issuing a
+  `foundation/errors-retries` (20 tries per the documented SDK policy, counted for the whole operation) by re-issuing a
   ranged request from the next unread byte, addressed by the file ID from the first response's `X-Bz-File-Id`
   (by-ID URL, never by name), with the same SSE-C options, passing the strict validation of R4. A resumed
   request after bytes were delivered requires 206; at offset 0 a validated whole-object 200 is also allowed

@@ -28,9 +28,9 @@ Does not create application keys or validate their permissions or that they belo
 ## Limits & caveats
 The source and destination must be distinct buckets. A source holds at most two rules, so adding a third is rejected locally. The two updates are non-atomic and ordered destination-first, so a failure of the second leaves the destination changed. Both configurations must be readable or the helper errors rather than guessing (blazer `b2/replication.go:178-180`). Priority is 1 through 2147483647; the first rule defaults to 128, later rules to five above the highest existing priority, capped at 2147483647 (`b2/replication.go:20-27,238-253`). An empty configuration is never sent (see `bucket-replication-config`).
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes and behavior were verified against blazer
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes and behavior were verified against blazer
 (`internal/b2types/b2types.go`, `b2/baseline.go`, `b2/replication.go`, `docs/b2-contracts.md`; path:line cited per
 requirement); Rust-specific choices are verified as described by each requirement.
 

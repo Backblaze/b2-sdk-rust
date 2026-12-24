@@ -32,7 +32,7 @@ prefix, delimiter and page size (default 1,000).
 ## Constraints
 - Constant memory: pages are fetched on demand, not collected.
 - Termination is decided by a null cursor only, never by page length.
-- Default page size 1,000 (Core SDKs §9; blazer's own default is 100); the SDK clamps to 10,000 (blazer
+- Default page size 1,000 (the documented SDK policy; blazer's own default is 100); the SDK clamps to 10,000 (blazer
   `b2/iterator.go`); B2 caps `maxFileCount` itself.
 - Delimiter results include virtual folder entries that are not stored files.
 - Unit-testable offline.

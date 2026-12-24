@@ -345,7 +345,7 @@ struct ClientInner {
     session: RwLock<SessionState>,
     /// Serializes refreshes so concurrent 401s coalesce onto one `b2_authorize_account` (R4).
     refresh_lock: tokio::sync::Mutex<()>,
-    /// Retry/backoff defaults (Core SDKs §9) for the operation-level executor (errors-retries R5).
+    /// Retry/backoff defaults (the documented SDK policy) for the operation-level executor (errors-retries R5).
     policy: RetryPolicy,
     timeout_api: Duration,
     /// Where the executor's backoff waits go; the real client uses real (or paused) time.

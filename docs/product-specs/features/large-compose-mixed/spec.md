@@ -40,8 +40,8 @@ version. An uploaded part is spooled to a temporary file, so its size is bounded
 Sources: blazer [blazer compose](https://github.com/backblaze/blazer/blob/master/b2/compose.go) (`Compose`, `ComposePart.validate`, `parseComposeRange`,
 `validateComposeTotalSize`, `uploadComposePart`), [blazer base](https://github.com/backblaze/blazer/blob/master/base/base.go) (`CopyPart`), [blazer wire types](https://github.com/backblaze/blazer/blob/master/internal/b2types/b2types.go)
 (`CopyPartRequest`, `StartLargeFileRequest`, `FinishLargeFileRequest`), [blazer writer](https://github.com/backblaze/blazer/blob/master/b2/writer.go)
-(`uploadPartWithReupload`); Go SDK usage guide, "Compose a large file from uploaded and copied parts"; Core
-SDKs page §9 and the fact-sheet large-file limits.
+(`uploadPartWithReupload`); Go SDK usage guide, "Compose a large file from uploaded and copied parts"; documented retry defaults
+and the fact-sheet large-file limits.
 
 ## Requirements
 

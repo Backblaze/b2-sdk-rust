@@ -38,9 +38,9 @@ if unknown). The SDK buffers up to the configured in-flight concurrency times th
 chunks may use additional memory. A file of exactly the part size is a
 single upload, not a one-part large file. File info is limited to 10 entries, and `large_file_sha1` counts toward them. Uncancelled unfinished large files keep billable parts.
 
-Sources: Core SDKs page §9 (part sizes, checksums, retries), the Go SDK usage guide "Upload files" and
-compose limits, wire rules "Sizes" and "Large-file checksum". Where the research and the Core SDKs page
-disagree, the Core SDKs page wins.
+Sources: the documented SDK policy (part sizes, checksums, retries), the Go SDK usage guide "Upload files" and
+compose limits, wire rules "Sizes" and "Large-file checksum". Where the research and the documented SDK policy
+disagree, the documented SDK policy wins.
 
 Verified against blazer: start body `bucketId`, `fileName`, `contentType`, `fileInfo` and finish body `fileId`,
 `partSha1Array` (`internal/b2types/b2types.go:321-370`); `X-Bz-Part-Number`, exact `Content-Length`,
@@ -128,7 +128,7 @@ guard that spawns a best-effort cancel if the future is dropped before finish. C
 - Whole-file SHA-1 timing and single-pass sources: Resolved: see
   `docs/exec-plans/active/rust-sdk-build/decisions.md` §D7. (R8)
 - Finish reconciliation: resolved, the rule is in errors-retries and this spec requires the behavior (R9).
-  Source: Core SDKs page. Reconciliation remains offline coverage.
+  Source: the applicable SDK requirements. Reconciliation remains offline coverage.
 
 ## Areas of concern
 

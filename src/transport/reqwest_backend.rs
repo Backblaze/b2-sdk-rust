@@ -1,5 +1,5 @@
 //! The default HTTP backend: `reqwest` and a raw-path Hyper client on `rustls`, with redirects
-//! disabled, a host allowlist and the §9 timeout defaults (R6, R9).
+//! disabled, a host allowlist and the documented timeout defaults (R6, R9).
 //!
 //! Redirects are disabled so a `3xx` can never carry the authorization token to another host. Every
 //! outgoing request's host is validated against the configured [`HostPolicy`] as defense in depth —
@@ -140,11 +140,11 @@ fn timed_response_body(stream: ResponseBody, idle: Duration) -> ResponseBody {
     ))
 }
 
-/// Default connect timeout (Core SDKs §9).
+/// Default connect timeout (the documented SDK policy).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(46);
 const API_TIMEOUT: Duration = Duration::from_secs(1200);
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(128);
-/// Default idle-pool timeout (Core SDKs §9).
+/// Default idle-pool timeout (the documented SDK policy).
 const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 // B2 documents up to 10,000 entries per page (maxFileCount) and a 7,000-byte
 // budget for each file name and its fileInfo. Including other metadata and
