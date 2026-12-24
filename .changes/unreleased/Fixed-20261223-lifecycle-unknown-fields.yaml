@@ -1,3 +1,0 @@
-kind: Fixed
-body: Editing typed lifecycle rules keeps fields this version does not model, instead of dropping them from every rule.
-time: 2026-12-23T12:00:00-06:00
