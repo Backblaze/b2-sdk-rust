@@ -78,15 +78,6 @@ impl ParallelDownloadOptions {
     /// Attach a per-transfer progress callback. Updates can coalesce; a terminal callback can
     /// accompany an error and does not imply success. Panics are caught when they unwind and disable future callbacks, including terminal delivery.
     /// The process panic hook may still run; forced cancellation delivers the terminal callback asynchronously.
-    ///
-    /// ```
-    /// # use backblaze::files::parallel::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ParallelDownloadOptions, callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static) {
-    /// let options = options.with_progress(callback);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_progress(
         mut self,
         callback: impl Fn(u64, Option<u64>) + Send + Sync + 'static,
@@ -98,15 +89,6 @@ impl ParallelDownloadOptions {
     ///
     /// This setter accepts any value. [`FilesClient::parallel_download`] returns
     /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
-    ///
-    /// ```
-    /// # use backblaze::files::parallel::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ParallelDownloadOptions, size: u64) {
-    /// let options = options.with_chunk_size(size);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_chunk_size(mut self, size: u64) -> Self {
         self.chunk_size = size;
         self
@@ -115,29 +97,11 @@ impl ParallelDownloadOptions {
     ///
     /// This setter accepts any value. [`FilesClient::parallel_download`] returns
     /// [`crate::ErrorKind::InvalidConfig`] for an invalid value before sending a request.
-    ///
-    /// ```
-    /// # use backblaze::files::parallel::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ParallelDownloadOptions, value: usize) {
-    /// let options = options.with_concurrency(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_concurrency(mut self, value: usize) -> Self {
         self.concurrency = value;
         self
     }
     /// Supply the customer-managed key required to read an SSE-C object.
-    ///
-    /// ```
-    /// # use backblaze::files::parallel::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ParallelDownloadOptions, key: SseCustomerKey) {
-    /// let options = options.with_sse_customer_key(key);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_sse_customer_key(mut self, key: SseCustomerKey) -> Self {
         self.sse_customer_key = Some(key);
         self

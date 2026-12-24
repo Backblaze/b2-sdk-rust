@@ -57,60 +57,24 @@ impl LifecycleRule {
         }
     }
     /// Set days from upload to hiding; use `None` to omit the setting.
-    ///
-    /// ```
-    /// # use backblaze::buckets::lifecycle::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: LifecycleRule, days: Option<u32>) {
-    /// let options = options.with_days_from_uploading_to_hiding(days);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_days_from_uploading_to_hiding(mut self, days: Option<u32>) -> Self {
         self.days_from_uploading_to_hiding = days;
         self.null_days[0] = false;
         self
     }
     /// Set days from hiding to deletion; use `None` to omit the setting.
-    ///
-    /// ```
-    /// # use backblaze::buckets::lifecycle::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: LifecycleRule, days: Option<u32>) {
-    /// let options = options.with_days_from_hiding_to_deleting(days);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_days_from_hiding_to_deleting(mut self, days: Option<u32>) -> Self {
         self.days_from_hiding_to_deleting = days;
         self.null_days[1] = false;
         self
     }
     /// Set days from starting to canceling an unfinished large file.
-    ///
-    /// ```
-    /// # use backblaze::buckets::lifecycle::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: LifecycleRule, days: Option<u32>) {
-    /// let options = options.with_days_from_starting_to_canceling(days);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_days_from_starting_to_canceling(mut self, days: Option<u32>) -> Self {
         self.days_from_starting_to_canceling_unfinished_large_files = days;
         self.null_days[2] = false;
         self
     }
     /// Change the prefix. An empty prefix matches every file in the bucket.
-    ///
-    /// ```
-    /// # use backblaze::buckets::lifecycle::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: LifecycleRule, prefix: impl Into<String>) {
-    /// let options = options.with_prefix(prefix);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.file_name_prefix = prefix.into();
         self

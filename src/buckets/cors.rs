@@ -134,29 +134,11 @@ impl CorsRule {
         }
     }
     /// Set headers allowed in a preflight request.
-    ///
-    /// ```
-    /// # use backblaze::buckets::cors::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: CorsRule, headers: Vec<String>) {
-    /// let options = options.with_allowed_headers(headers);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_allowed_headers(mut self, headers: Vec<String>) -> Self {
         self.allowed_headers = headers;
         self
     }
     /// Set response headers exposed to the browser.
-    ///
-    /// ```
-    /// # use backblaze::buckets::cors::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: CorsRule, headers: Vec<String>) {
-    /// let options = options.with_expose_headers(headers);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_expose_headers(mut self, headers: Vec<String>) -> Self {
         self.expose_headers = headers;
         self

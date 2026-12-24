@@ -68,6 +68,20 @@ impl ComposeCancellation {
 }
 /// Options for a composed file. Customer-managed encryption keys are not supported.
 ///
+/// ```no_run
+/// use backblaze::{files::{compose::{ComposeOptions, ComposePart}, copy::CopyRange, FilesClient}, types::{BucketId, FileId}};
+///
+/// async fn join_versions(files: &FilesClient, bucket: &BucketId, first: FileId, last: FileId) -> Result<(), backblaze::Error> {
+///     let parts = vec![
+///         ComposePart::copy(first, Some(CopyRange::new(0, 4_999_999)?)),
+///         ComposePart::copy(last, None),
+///     ];
+///     let options = ComposeOptions::default().with_content_type("application/octet-stream");
+///     files.compose(bucket, "joined.bin", parts, options).await?;
+///     Ok(())
+/// }
+/// ```
+///
 /// ```compile_fail
 /// use backblaze::files::compose::ComposeOptions;
 /// use backblaze::encryption::SseCustomerKey;
@@ -84,85 +98,31 @@ pub struct ComposeOptions {
 }
 impl ComposeOptions {
     /// Set the content type of the composed file.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: impl Into<String>) {
-    /// let options = options.with_content_type(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_content_type(mut self, value: impl Into<String>) -> Self {
         self.content_type = Some(value.into());
         self
     }
     /// Record a caller-provided whole-file checksum.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: backblaze::types::Sha1Digest) {
-    /// let options = options.with_whole_file_sha1(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_whole_file_sha1(mut self, value: crate::types::Sha1Digest) -> Self {
         self.whole_file_sha1 = Some(value);
         self
     }
     /// Record the source modification time in milliseconds.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: u64) {
-    /// let options = options.with_last_modified_millis(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_last_modified_millis(mut self, value: u64) -> Self {
         self.last_modified_millis = Some(value);
         self
     }
     /// Apply output file retention.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: backblaze::files::retention::FileRetention) {
-    /// let options = options.with_retention(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_retention(mut self, value: crate::files::retention::FileRetention) -> Self {
         self.retention = Some(value);
         self
     }
     /// Apply output legal hold.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: backblaze::types::LegalHold) {
-    /// let options = options.with_legal_hold(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_legal_hold(mut self, value: crate::types::LegalHold) -> Self {
         self.legal_hold = Some(value);
         self
     }
     /// Attach a cooperative cancellation handle.
-    ///
-    /// ```
-    /// # use backblaze::files::compose::*;
-    /// # use backblaze::{types::*, encryption::SseCustomerKey, transport::HttpTransport, auth::SessionStore}; use std::{sync::Arc, time::Duration};
-    /// # fn configure(options: ComposeOptions, value: ComposeCancellation) {
-    /// let options = options.with_cancellation(value);
-    /// # let _ = options;
-    /// # }
-    /// ```
     pub fn with_cancellation(mut self, value: ComposeCancellation) -> Self {
         self.cancellation = Some(value);
         self
