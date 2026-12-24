@@ -195,8 +195,9 @@ async fn bucket_replication_helper_r1_reads_precede_updates() {
             .destination
             .as_replication_destination
             .unwrap()
-            .source_to_destination_key_mapping["source-key"],
-        "destination-key"
+            .source_to_destination_key_mapping
+            [&backblaze::types::ApplicationKeyId::new("source-key").unwrap()],
+        backblaze::types::ApplicationKeyId::new("destination-key").unwrap()
     );
     assert!(!calls.iter().any(|(p, _)| p.contains("_key")));
 }
@@ -603,7 +604,7 @@ async fn bucket_replication_helper_r7_option_mapping_and_defaults() {
         rule.replication_rule_name,
         format!("replicate-{}-3b434a36", destination.as_str())
     );
-    assert_eq!(rule.destination_bucket_id, destination.as_str());
+    assert_eq!(rule.destination_bucket_id, destination);
     assert_eq!(rule.file_name_prefix, "logs/");
     assert!(rule.include_existing_files);
     assert!(rule.is_enabled);

@@ -11,6 +11,10 @@ Release preparation and signing instructions are in [RELEASE.md](RELEASE.md).
 
 Unreleased entries live in [`.changes/unreleased/`](.changes/unreleased/) until the next release. Add one with `make changelog-new` (see [CONTRIBUTING.md](CONTRIBUTING.md#changelog-entries)).
 
+### Changed
+
+- **Breaking (0.2.0):** Bucket default-retention periods now use `NonZeroU32`; write-value decoding rejects zero durations and unknown modes while service responses preserve unknown modes. Replication source and destination IDs now use `ApplicationKeyId` and `BucketId`, and empty IDs fail on decode. Construct IDs and nonzero periods explicitly when upgrading.
+
 ## [0.1.2] - 2026-12-17
 
 ### Fixed

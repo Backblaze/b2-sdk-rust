@@ -1,16 +1,20 @@
 use super::*;
 use crate::buckets::{BucketCreate, BucketUpdate};
 use crate::types::bucket::{ListBucketsResponse, ReadAuthorized};
+use crate::types::{ApplicationKeyId, BucketId};
 use serde_json::json;
 
 #[test]
 fn replication_configuration_encodes_sides_and_validates_rule_limits() {
-    let rule = ReplicationRule::new("images", "destination-id");
+    let rule = ReplicationRule::new("images", BucketId::new("destination-id").unwrap());
     let config = ReplicationConfiguration::new(
-        Some(ReplicationSource::new("source-key", vec![rule.clone()])),
+        Some(ReplicationSource::new(
+            ApplicationKeyId::new("source-key").unwrap(),
+            vec![rule.clone()],
+        )),
         Some(ReplicationDestination::new(BTreeMap::from([(
-            "source-key".into(),
-            "destination-key".into(),
+            ApplicationKeyId::new("source-key").unwrap(),
+            ApplicationKeyId::new("destination-key").unwrap(),
         )]))),
     );
     let expected = json!({
@@ -110,4 +114,31 @@ fn replication_round_trip_retains_unknown_fields_at_every_level() {
     });
     let config: ReplicationConfiguration = serde_json::from_value(raw.clone()).unwrap();
     assert_eq!(serde_json::to_value(config).unwrap(), raw);
+}
+
+#[test]
+fn replication_ids_are_typed_and_rule_limit_is_named() {
+    let source_key = ApplicationKeyId::new("source-key").unwrap();
+    let destination_key = ApplicationKeyId::new("destination-key").unwrap();
+    let bucket = BucketId::new("destination-id").unwrap();
+    let rule = ReplicationRule::new("typed", bucket.clone());
+    let source = ReplicationSource::new(source_key.clone(), vec![rule.clone()]);
+    let destination = ReplicationDestination::new(BTreeMap::from([(
+        source_key.clone(),
+        destination_key.clone(),
+    )]));
+    let _: &BucketId = &rule.destination_bucket_id;
+    let _: &ApplicationKeyId = &source.source_application_key_id;
+    let _: &ApplicationKeyId = destination
+        .source_to_destination_key_mapping
+        .get(&source_key)
+        .unwrap();
+    assert_eq!(source.source_application_key_id, source_key);
+    assert_eq!(rule.destination_bucket_id, bucket);
+    assert_eq!(MAX_REPLICATION_RULES, 2);
+    let too_many = json!({"asReplicationSource":{
+        "sourceApplicationKeyId":"source-key",
+        "replicationRules": vec![rule; MAX_REPLICATION_RULES + 1]
+    }});
+    assert!(validate_configuration(Some(&too_many)).is_err());
 }

@@ -4,16 +4,17 @@
 use backblaze::buckets::replication::{
     ReplicationConfiguration, ReplicationDestination, ReplicationRule, ReplicationSource,
 };
+use backblaze::types::{ApplicationKeyId, BucketId};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[test]
 fn bucket_replication_config_r1_serde_roundtrip_sides_and_envelope() {
-    let rule = ReplicationRule::new("rule", "destination");
-    let source = ReplicationSource::new("source-key", vec![rule]);
+    let rule = ReplicationRule::new("rule", BucketId::new("destination").unwrap());
+    let source = ReplicationSource::new(ApplicationKeyId::new("source-key").unwrap(), vec![rule]);
     let destination = ReplicationDestination::new(BTreeMap::from([(
-        "source-key".into(),
-        "destination-key".into(),
+        ApplicationKeyId::new("source-key").unwrap(),
+        ApplicationKeyId::new("destination-key").unwrap(),
     )]));
     let config = ReplicationConfiguration::new(Some(source), Some(destination));
     let expected = json!({"asReplicationSource":{"replicationRules":[{"replicationRuleName":"rule","destinationBucketId":"destination","fileNamePrefix":"","includeExistingFiles":false,"isEnabled":true,"priority":128}],"sourceApplicationKeyId":"source-key"},"asReplicationDestination":{"sourceToDestinationKeyMapping":{"source-key":"destination-key"}}});
@@ -155,11 +156,10 @@ async fn bucket_replication_config_r5_rule_validation_table() {
     missing_name["replicationRuleName"] = json!("");
     let mut missing_destination = rule.clone();
     missing_destination["destinationBucketId"] = json!("");
-    for rules in [
-        vec![missing_name],
-        vec![missing_destination],
-        vec![rule.clone(), rule.clone(), rule],
-    ] {
+    assert!(serde_json::from_value::<ReplicationConfiguration>(json!({
+        "asReplicationSource": {"sourceApplicationKeyId": "source", "replicationRules": [missing_destination]}
+    })).is_err());
+    for rules in [vec![missing_name], vec![rule.clone(), rule.clone(), rule]] {
         let config: ReplicationConfiguration = serde_json::from_value(json!({
             "asReplicationSource": {"sourceApplicationKeyId": "source", "replicationRules": rules}
         }))
@@ -195,14 +195,17 @@ async fn bucket_replication_config_r5_rule_validation_table() {
 
 fn source() -> ReplicationSource {
     ReplicationSource::new(
-        "source-key",
-        vec![ReplicationRule::new("rule", "destination")],
+        ApplicationKeyId::new("source-key").unwrap(),
+        vec![ReplicationRule::new(
+            "rule",
+            BucketId::new("destination").unwrap(),
+        )],
     )
 }
 fn destination() -> ReplicationDestination {
     ReplicationDestination::new(BTreeMap::from([(
-        "source-key".into(),
-        "destination-key".into(),
+        ApplicationKeyId::new("source-key").unwrap(),
+        ApplicationKeyId::new("destination-key").unwrap(),
     )]))
 }
 #[tokio::test]
@@ -229,8 +232,13 @@ async fn bucket_replication_config_r2_create_sends_config() {
 #[tokio::test]
 async fn replication_source_key_alone_is_not_an_empty_configuration() {
     let (client, capture) = setup().await;
-    let config =
-        ReplicationConfiguration::new(Some(ReplicationSource::new("source-key", Vec::new())), None);
+    let config = ReplicationConfiguration::new(
+        Some(ReplicationSource::new(
+            ApplicationKeyId::new("source-key").unwrap(),
+            Vec::new(),
+        )),
+        None,
+    );
     let attrs = BucketCreate::default().with_replication_configuration(config.clone());
     client
         .buckets()
@@ -534,10 +542,10 @@ async fn replication_accepts_two_rules_at_upper_boundary() {
     let id = capture.simulator.seed("replication-two-rules");
     let config = ReplicationConfiguration::new(
         Some(ReplicationSource::new(
-            "key",
+            ApplicationKeyId::new("key").unwrap(),
             vec![
-                ReplicationRule::new("a", "dest"),
-                ReplicationRule::new("b", "dest"),
+                ReplicationRule::new("a", BucketId::new("dest").unwrap()),
+                ReplicationRule::new("b", BucketId::new("dest").unwrap()),
             ],
         )),
         Some(destination()),

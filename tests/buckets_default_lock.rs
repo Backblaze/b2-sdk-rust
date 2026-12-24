@@ -7,8 +7,11 @@ use serde_json::json;
 
 #[test]
 fn bucket_default_lock_r2_retention_serde() {
-    let retention =
-        DefaultRetention::new(RetentionMode::Compliance, RetentionPeriod::Days(7)).unwrap();
+    let retention = DefaultRetention::new(
+        RetentionMode::Compliance,
+        RetentionPeriod::Days(std::num::NonZeroU32::new(7).unwrap()),
+    )
+    .unwrap();
     let value = json!({"mode":"compliance","period":{"duration":7,"unit":"days"}});
     assert_eq!(serde_json::to_value(&retention).unwrap(), value);
     let decoded: DefaultRetention = serde_json::from_value(value).unwrap();
@@ -21,12 +24,12 @@ fn bucket_default_lock_r2_retention_serde() {
 }
 #[test]
 fn bucket_default_lock_r5_invalid_period_rejected() {
-    for period in [RetentionPeriod::Days(0), RetentionPeriod::Years(0)] {
-        assert_eq!(
-            DefaultRetention::new(RetentionMode::Governance, period)
-                .unwrap_err()
-                .kind(),
-            backblaze::ErrorKind::InvalidConfig
+    for unit in ["days", "years"] {
+        assert!(
+            serde_json::from_value::<DefaultRetention>(
+                json!({"mode":"governance","period":{"unit":unit,"duration":0}})
+            )
+            .is_err()
         );
     }
 }
@@ -62,8 +65,11 @@ async fn bucket_default_lock_r3_keep_omits_clear_sends_null_mode() {
         .await
         .unwrap()
         .bucket;
-    let retention =
-        DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Years(2)).unwrap();
+    let retention = DefaultRetention::new(
+        RetentionMode::Governance,
+        RetentionPeriod::Years(std::num::NonZeroU32::new(2).unwrap()),
+    )
+    .unwrap();
     for (retention, expected) in [
         (RetentionUpdate::Keep, None),
         (
@@ -149,9 +155,12 @@ fn bucket_default_lock_r4_parses_compliance_null_hidden_unknown() {
     let FileLockRead::Visible(config) = value.typed_file_lock_configuration().unwrap() else {
         panic!("expected visible")
     };
+    let retention = config.default_retention.unwrap();
+    assert_eq!(retention.mode(), &RetentionMode::Unknown("future".into()));
+    assert_eq!(retention.mode().as_str(), "future");
     assert_eq!(
-        config.default_retention.unwrap().mode(),
-        &RetentionMode::Unknown("future".into())
+        serde_json::to_value(retention).unwrap(),
+        json!({"mode":"future","period":{"duration":7,"unit":"years"}})
     );
 }
 
@@ -296,8 +305,11 @@ async fn object_lock_simulator_create_and_retention_updates() {
         .clone();
     assert_eq!(body["fileLockEnabled"], true);
     assert!(body.get("defaultRetention").is_none());
-    let retention =
-        DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(7)).unwrap();
+    let retention = DefaultRetention::new(
+        RetentionMode::Governance,
+        RetentionPeriod::Days(std::num::NonZeroU32::new(7).unwrap()),
+    )
+    .unwrap();
     let updated = client
         .buckets()
         .update(&created.bucket_id, {
@@ -425,8 +437,11 @@ async fn bucket_default_lock_r7_service_error_code() {
     let (client, capture) = setup().await;
     let id = capture.simulator.seed("lock-service-error");
     *capture.fail_update.lock().unwrap() = true;
-    let retention =
-        DefaultRetention::new(RetentionMode::Governance, RetentionPeriod::Days(1)).unwrap();
+    let retention = DefaultRetention::new(
+        RetentionMode::Governance,
+        RetentionPeriod::Days(std::num::NonZeroU32::new(1).unwrap()),
+    )
+    .unwrap();
     let error = client
         .buckets()
         .update(&id, {
@@ -456,18 +471,33 @@ async fn deserialized_invalid_retention_is_rejected_before_transport() {
         json!({"mode":"governance","period":{"unit":"days","duration":0}}),
         json!({"mode":"future","period":{"unit":"days","duration":1}}),
     ] {
-        let value: DefaultRetention = serde_json::from_value(raw).unwrap();
-        let error = client
-            .buckets()
-            .update(&id, {
-                let mut update = BucketUpdate::default();
-                update.default_retention = RetentionUpdate::Set(value);
-                update
-            })
-            .await
-            .unwrap_err();
-        assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
+        assert!(serde_json::from_value::<DefaultRetention>(raw).is_err());
     }
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/v4/list_buckets_full_settings.json")).unwrap();
+    let mut response = fixture["buckets"][0].clone();
+    response["fileLockConfiguration"] = json!({
+        "isClientAuthorizedToRead":true,
+        "value":{"isFileLockEnabled":true,"defaultRetention":{
+            "mode":"future","period":{"unit":"days","duration":1}
+        }}
+    });
+    let response: backblaze::buckets::Bucket = serde_json::from_value(response).unwrap();
+    let backblaze::buckets::default_lock::FileLockRead::Visible(config) =
+        response.typed_file_lock_configuration().unwrap()
+    else {
+        panic!("expected visible settings")
+    };
+    let error = client
+        .buckets()
+        .update(&id, {
+            let mut update = BucketUpdate::default();
+            update.default_retention = RetentionUpdate::Set(config.default_retention.unwrap());
+            update
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), backblaze::ErrorKind::InvalidConfig);
     assert!(capture.calls.lock().unwrap().is_empty());
 }
 

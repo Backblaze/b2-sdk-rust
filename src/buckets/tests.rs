@@ -483,7 +483,7 @@ async fn update_settings_request_json() {
     set.default_retention = RetentionUpdate::Set(
         DefaultRetention::new(
             crate::types::RetentionMode::Governance,
-            RetentionPeriod::Days(7),
+            RetentionPeriod::Days(std::num::NonZeroU32::new(7).unwrap()),
         )
         .unwrap(),
     );
