@@ -408,7 +408,10 @@ fn operation_name(path: &str) -> String {
 
 fn respond(status: u16, content_type: &str, body: Bytes) -> Reply {
     let mut r = Response::new(body);
-    *r.status_mut() = StatusCode::from_u16(status).unwrap();
+    let Ok(status) = StatusCode::from_u16(status) else {
+        return bad_request("invalid scripted status");
+    };
+    *r.status_mut() = status;
     match HeaderValue::from_str(content_type) {
         Ok(value) => {
             r.headers_mut().insert(header::CONTENT_TYPE, value);

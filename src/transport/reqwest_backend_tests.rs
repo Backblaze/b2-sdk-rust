@@ -850,3 +850,52 @@ async fn forward_proxy_write_shutdown_reaches_the_peer() {
     assert_eq!(read, 0);
     drop(connection);
 }
+
+#[tokio::test]
+async fn configured_api_limit_stops_before_next_chunk() {
+    use futures_util::StreamExt;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let transport = super::ReqwestTransport::builder()
+        .api_response_limit(3)
+        .build()
+        .unwrap();
+    assert_eq!(transport.api_response_limit, 3);
+    let polled = Arc::new(AtomicUsize::new(0));
+    let seen = polled.clone();
+    let body = futures_util::stream::iter([b"ab".as_slice(), b"cd".as_slice(), b"ef".as_slice()])
+        .map(move |chunk| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            Ok(Bytes::copy_from_slice(chunk))
+        });
+    let error = buffer_response_body(body, transport.api_response_limit)
+        .await
+        .unwrap_err();
+    assert!(error.is_response_too_large());
+    assert_eq!(polled.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn execute_uses_configured_api_response_limit() {
+    use crate::transport::{HostPolicy, HttpTransport};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        assert!(socket.read(&mut request).await.unwrap() > 0);
+        socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n").await.unwrap();
+    });
+    let transport = super::ReqwestTransport::builder()
+        .host_policy(HostPolicy::Danger)
+        .api_response_limit(3)
+        .build()
+        .unwrap();
+    let request = http::Request::get(format!("http://{address}/b2api/v4/b2_list_buckets"))
+        .body(Bytes::new())
+        .unwrap();
+    let error = transport.execute(request).await.unwrap_err();
+    assert!(error.is_response_too_large());
+    server.await.unwrap();
+}

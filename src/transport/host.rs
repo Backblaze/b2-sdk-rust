@@ -14,9 +14,8 @@ pub enum HostPolicy {
     /// `s3.backblazeb2.com`, `s3.{us-west|us-east|eu-central|ca-east}-NNN.backblazeb2.com`,
     /// and `pod-NNN-NNNN-NN.backblaze.com`. Other Backblaze-owned subdomains are not accepted.
     Strict,
-    /// Simulator only: also permits `http` and non-443 ports and any host.
-    #[cfg_attr(docsrs, doc(cfg(feature = "simulator")))]
-    #[cfg(any(debug_assertions, feature = "simulator"))]
+    /// In debug builds or with `simulator`, permits `http`, non-443 ports and any host.
+    /// Otherwise, validation remains strict.
     Danger,
 }
 

@@ -519,8 +519,8 @@ impl Service<http::Uri> for ForwardProxyConnector {
 
 /// The `reqwest` + `rustls` [`HttpTransport`], with raw-path name downloads.
 ///
-/// Buffered API responses use the advertised body length, with a 256 MiB ceiling
-/// that also applies when the length is unknown. Buffered `/file/` responses use
+/// Buffered API responses use the advertised body length, with a configurable ceiling
+/// (256 MiB by default) that also applies when the length is unknown. Buffered `/file/` responses use
 /// Content-Length plus 8 KiB, up to 64 MiB, or 8 MiB when no length is available.
 /// Use [`HttpTransport::execute_stream`] for large file bodies.
 #[derive(Debug, Clone)]
@@ -538,6 +538,7 @@ pub struct ReqwestTransport {
     connect_timeout: Duration,
     timeout_transfer: Duration,
     timeout_api: Duration,
+    api_response_limit: usize,
 }
 
 /// Configures the built-in HTTP backend before constructing it.
@@ -547,6 +548,7 @@ pub struct ReqwestTransportBuilder {
     connect_timeout: Duration,
     timeout_api: Duration,
     timeout_transfer: Duration,
+    api_response_limit: usize,
 }
 
 impl ReqwestTransportBuilder {
@@ -558,6 +560,11 @@ impl ReqwestTransportBuilder {
     /// Sets the connection deadline.
     pub fn connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = timeout;
+        self
+    }
+    /// Sets the maximum buffered API response size in bytes.
+    pub fn api_response_limit(mut self, limit: usize) -> Self {
+        self.api_response_limit = limit;
         self
     }
     /// Sets the API response idle deadline.
@@ -575,8 +582,11 @@ impl ReqwestTransportBuilder {
         if self.connect_timeout.is_zero()
             || self.timeout_api.is_zero()
             || self.timeout_transfer.is_zero()
+            || self.api_response_limit == 0
         {
-            return Err(TransportError::new("timeouts must be nonzero"));
+            return Err(TransportError::new(
+                "timeouts and API response limit must be nonzero",
+            ));
         }
         ReqwestTransport::build(self)
     }
@@ -590,6 +600,7 @@ impl ReqwestTransport {
             connect_timeout: CONNECT_TIMEOUT,
             timeout_api: API_TIMEOUT,
             timeout_transfer: TRANSFER_TIMEOUT,
+            api_response_limit: API_RESPONSE_LIMIT,
         }
     }
 
@@ -653,6 +664,7 @@ impl ReqwestTransport {
             connect_timeout: options.connect_timeout,
             timeout_transfer: options.timeout_transfer,
             timeout_api: options.timeout_api,
+            api_response_limit: options.api_response_limit,
         })
     }
 
@@ -799,6 +811,7 @@ impl ReqwestTransport {
             response,
             |_| TransportError::outcome_unknown("reading upload response failed"),
             Some(self.timeout_api),
+            self.api_response_limit,
         )
         .await
     }
@@ -849,6 +862,7 @@ impl ReqwestTransport {
                 )
             },
             None,
+            self.api_response_limit,
         )
         .await
     }
@@ -871,13 +885,14 @@ async fn buffer_api_response(
     response: reqwest::Response,
     read_error: impl Fn(reqwest::Error) -> TransportError + Send + 'static,
     idle: Option<Duration>,
+    api_response_limit: usize,
 ) -> Result<Response<Bytes>, TransportError> {
     let limit = match response.content_length() {
-        Some(length) if length > API_RESPONSE_LIMIT as u64 => {
+        Some(length) if length > api_response_limit as u64 => {
             return Err(TransportError::response_too_large());
         }
         Some(length) => length as usize,
-        None => API_RESPONSE_LIMIT,
+        None => api_response_limit,
     };
     let status = response.status();
     let headers = response.headers().clone();
