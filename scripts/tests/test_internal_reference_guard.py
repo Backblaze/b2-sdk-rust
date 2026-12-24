@@ -29,6 +29,8 @@ class InternalReferenceGuardTests(unittest.TestCase):
 
     def test_workflow_uses_base_and_fetches_pr_head(self):
         workflow = (ROOT / ".github/workflows/internal-reference-guard.yml").read_text()
+        self.assertIn("  pull_request_target:\n", workflow)
+        self.assertNotIn("  pull_request:\n", workflow)
         self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", workflow)
         self.assertIn('git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"', workflow)
         self.assertIn('"$BASE_SHA...$HEAD_SHA"', workflow)
