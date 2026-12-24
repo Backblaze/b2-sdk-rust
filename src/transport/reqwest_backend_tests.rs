@@ -856,7 +856,7 @@ async fn configured_api_limit_stops_before_next_chunk() {
     use futures_util::StreamExt;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .api_response_limit(3)
         .build()
         .unwrap();
@@ -887,7 +887,7 @@ async fn execute_uses_configured_api_response_limit() {
         assert!(socket.read(&mut request).await.unwrap() > 0);
         socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n").await.unwrap();
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .api_response_limit(3)
         .build()

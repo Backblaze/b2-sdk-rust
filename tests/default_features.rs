@@ -11,6 +11,13 @@ use futures_util::StreamExt;
 use http::{Request, Response};
 use std::sync::{Arc, Mutex};
 
+#[test]
+fn default_features_keep_compatibility_alias_enabled() {
+    const {
+        assert!(cfg!(feature = "reqwest-backend"));
+    }
+}
+
 #[derive(Debug, Default)]
 struct RoundTripTransport {
     stored: Mutex<Option<Bytes>>,
