@@ -584,3 +584,32 @@ fn load_rejects_session_file_with_mode_0644() {
         std::io::ErrorKind::PermissionDenied
     );
 }
+
+#[test]
+fn session_header_visitor_describes_expected_json() {
+    let error = <serde_json::Error as serde::de::Error>::invalid_type(
+        serde::de::Unexpected::Bool(true),
+        &super::SessionHeaderVisitor,
+    );
+    assert!(error.to_string().contains("expected a JSON value"));
+}
+
+#[test]
+fn oversized_session_read_does_not_read_after_the_buffer_fills() {
+    use std::io::{Error, ErrorKind, Read};
+
+    struct FullReader;
+    impl Read for FullReader {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if buffer.is_empty() {
+                return Err(Error::from(ErrorKind::Other));
+            }
+            buffer.fill(b'a');
+            Ok(buffer.len())
+        }
+    }
+    assert!(matches!(
+        super::read_document_bytes(FullReader),
+        Err(super::SessionStoreError::Invalid(reason)) if reason == "oversized document"
+    ));
+}
