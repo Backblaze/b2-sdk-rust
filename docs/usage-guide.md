@@ -440,6 +440,8 @@ Bucket APIs include typed replication configuration, rules, source and destinati
 
 Replication configuration identifies source and destination rules and may require administrative capabilities on both sides. Inspect existing settings before updating them, especially if more than one process manages rules. A successful setup reports configuration, not proof that a particular file has arrived at the destination; verify delivery separately.
 
+For a partial update, omit a side to preserve its current settings. To remove only the source or destination, use `ReplicationConfiguration::default().clear_source()` or `.clear_destination()` with `BucketUpdate::with_replication_configuration`. The SDK reads the current configuration, retains the omitted side, and pins the update to the revision it read. This clear operation is covered by simulator tests; its wire form still needs live B2 confirmation before use.
+
 Replication setup writes the destination first and is not atomic. If it reports a partial failure, inspect the error and retry with the same inputs. Provision replication keys and permissions separately; this example does not verify delivery.
 
 ```rust
