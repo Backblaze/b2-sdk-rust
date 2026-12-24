@@ -1295,3 +1295,20 @@ mod migrated_stream_tests {
         );
     }
 }
+
+#[tokio::test]
+async fn simulator_invalid_scripted_status_does_not_panic() {
+    use backblaze::transport::{HttpTransport, ScriptedFailure, Simulator};
+    let simulator = Simulator::new().with_failures(vec![ScriptedFailure::new(
+        "b2_list_buckets",
+        1,
+        42,
+        "bad_request",
+        "invalid status",
+    )]);
+    let request = http::Request::post("http://b2sim.invalid/b2api/v4/b2_list_buckets")
+        .body(bytes::Bytes::new())
+        .unwrap();
+    let response = simulator.execute(request).await.unwrap();
+    assert_eq!(response.status(), http::StatusCode::BAD_REQUEST);
+}

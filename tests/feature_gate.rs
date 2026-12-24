@@ -25,7 +25,7 @@ fn production_build_cannot_enable_any_host_override() {
     .unwrap();
     std::fs::write(
         project.path().join("src/main.rs"),
-        "fn main() { let _ = backblaze::ClientOptions::new().with_danger_accept_any_host(); let _ = backblaze::transport::host::HostPolicy::Danger; }",
+        "fn main() { let _ = backblaze::ClientOptions::new().with_danger_accept_any_host(); }",
     )
     .unwrap();
     let output = Command::new("cargo")
@@ -43,8 +43,37 @@ fn production_build_cannot_enable_any_host_override() {
         errors.contains("no method named `with_danger_accept_any_host`"),
         "{errors}"
     );
+}
+
+#[test]
+fn production_danger_variant_keeps_strict_host_validation() {
+    use std::process::Command;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::create_dir(project.path().join("src")).unwrap();
+    let sdk = env!("CARGO_MANIFEST_DIR").replace('\\', "/");
+    std::fs::write(project.path().join("Cargo.toml"), format!(
+        "[package]\nname = \"host-policy-release-check\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nbackblaze = {{ path = \"{sdk}\", default-features = false, features = [\"reqwest-backend\"] }}\nhttp = \"1\"\nbytes = \"1\"\n"
+    )).unwrap();
+    std::fs::write(project.path().join("src/main.rs"), r#"
+use backblaze::transport::{HostPolicy, HttpTransport, ReqwestTransport};
+use std::future::Future;
+use std::task::{Context, Poll, Waker};
+fn main() {
+    let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+    let request = http::Request::get("http://disallowed.invalid/").body(bytes::Bytes::new()).unwrap();
+    let mut future = Box::pin(transport.execute(request));
+    assert!(matches!(future.as_mut().poll(&mut Context::from_waker(Waker::noop())), Poll::Ready(Err(_))));
+}
+"#).unwrap();
+    let output = Command::new("cargo")
+        .args(["run", "--release", "--offline", "--quiet"])
+        .current_dir(project.path())
+        .env("CARGO_TARGET_DIR", project.path().join("target"))
+        .output()
+        .unwrap();
     assert!(
-        errors.contains("no variant, associated function, or constant named `Danger`"),
-        "{errors}"
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
 }
