@@ -1,6 +1,75 @@
 use super::persist_file;
 use std::io::Write;
 
+const VERSION_ONE_DOCUMENT: &str = r#"{
+    "version": 1,
+    "applicationKeyId": "key-a",
+    "accountId": "synthetic-account",
+    "authorizationToken": "quote\" slash\\ café",
+    "apiUrl": "https://api000.backblazeb2.com",
+    "downloadUrl": "https://f000.backblazeb2.com",
+    "s3ApiUrl": "https://s3.us-west-000.backblazeb2.com",
+    "recommendedPartSize": 100000000,
+    "absoluteMinimumPartSize": 5000000,
+    "allowed": {"buckets": null, "capabilities": ["listBuckets"], "namePrefix": null},
+    "applicationKeyExpirationTimestamp": null
+}"#;
+
+#[test]
+fn version_one_session_file_loads() {
+    use super::SessionStore;
+
+    let dir = super::tests::private_temp_dir();
+    let path = dir.path().join("session.json");
+    let mut file = super::create_private_temp_file(dir.path()).unwrap();
+    file.write_all(VERSION_ONE_DOCUMENT.as_bytes()).unwrap();
+    persist_file(file, &path).unwrap();
+
+    let loaded = super::FileStore::new(path).load("key-a").unwrap().unwrap();
+    assert_eq!(loaded.account_id.as_str(), "synthetic-account");
+    assert_eq!(loaded.authorization_token.expose(), r#"quote" slash\ café"#);
+    assert_eq!(loaded.recommended_part_size, 100_000_000);
+}
+
+#[test]
+fn saved_session_matches_version_one_json() {
+    use super::SessionStore;
+
+    let dir = super::tests::private_temp_dir();
+    let path = dir.path().join("session.json");
+    super::FileStore::new(&path)
+        .save(&synthetic_session("key-a", r#"quote" slash\ café"#))
+        .unwrap();
+
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let expected: serde_json::Value = serde_json::from_str(VERSION_ONE_DOCUMENT).unwrap();
+    // A parsed comparison cannot see duplicate keys. The writer test checks the raw text.
+    assert_eq!(saved, expected);
+}
+
+#[test]
+fn duplicate_token_key_is_an_invalid_cache_entry() {
+    use super::SessionStore;
+
+    let dir = super::tests::private_temp_dir();
+    let path = dir.path().join("session.json");
+    let document = VERSION_ONE_DOCUMENT.replacen(
+        r#""authorizationToken":"#,
+        r#""authorizationToken":"earlier-token","authorizationToken":"#,
+        1,
+    );
+    let mut file = super::create_private_temp_file(dir.path()).unwrap();
+    file.write_all(document.as_bytes()).unwrap();
+    persist_file(file, &path).unwrap();
+
+    // Invalid cache entries cause Client::new to authorize again.
+    let store = super::FileStore::new(path);
+    assert!(matches!(
+        store.load("key-a"),
+        Err(super::SessionStoreError::Invalid(reason)) if reason == "incomplete document"
+    ));
+}
+
 #[test]
 fn windows_persistence_replaces_the_destination_contents() {
     let dir = tempfile::tempdir().unwrap();
@@ -115,7 +184,12 @@ fn separate_process_replacement_interleaves_with_keyed_clear() {
         );
         let other = super::FileStore::new(&path);
         assert_eq!(
-            other.load("key-b").unwrap().unwrap().authorization_token,
+            other
+                .load("key-b")
+                .unwrap()
+                .unwrap()
+                .authorization_token
+                .expose(),
             "token-b"
         );
         assert!(
@@ -134,7 +208,12 @@ fn separate_process_replacement_interleaves_with_keyed_clear() {
     replace_in_process();
     store.clear("key-a").unwrap();
     assert_eq!(
-        store.load("key-b").unwrap().unwrap().authorization_token,
+        store
+            .load("key-b")
+            .unwrap()
+            .unwrap()
+            .authorization_token
+            .expose(),
         "token-b"
     );
     store.clear("key-b").unwrap();

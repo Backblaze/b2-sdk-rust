@@ -1,6 +1,7 @@
 //! Server-side copies of file versions and large-file parts.
 use crate::encryption::SseCustomerKey;
 use crate::error::Error;
+use crate::files::large_upload::MAX_LARGE_FILE_PARTS;
 use crate::files::{FileVersion, FilesClient};
 use crate::types::{BucketId, FileId};
 use bytes::Bytes;
@@ -418,7 +419,7 @@ impl FilesClient {
         part: u32,
         options: CopyPartOptions,
     ) -> Result<CopiedPart, Error> {
-        if !(1..=10_000).contains(&part) {
+        if !(1..=u32::from(MAX_LARGE_FILE_PARTS)).contains(&part) {
             return Err(Error::invalid_config("invalid part number"));
         }
         let mut body =

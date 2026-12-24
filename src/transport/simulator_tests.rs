@@ -129,7 +129,7 @@ async fn configured_simulator_authorization_wire_response() {
     let s = &a.api_info.storage_api;
     assert_eq!(s.absolute_minimum_part_size, 5_000_000);
     assert_eq!(s.recommended_part_size, 100_000_000);
-    assert_eq!(a.authorization_token, TOKEN);
+    assert_eq!(a.authorization_token.expose(), TOKEN);
     assert!(s.allowed.buckets.is_none() && s.allowed.name_prefix.is_none());
     assert!(s.api_url.starts_with("http://b2sim.invalid"));
 }

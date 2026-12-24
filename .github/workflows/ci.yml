@@ -41,6 +41,22 @@ jobs:
         run: cargo test --locked --doc --all-features
       - if: ${{ runner.os != 'Windows' }}
         run: make verify
+      - name: Install pinned nextest
+        if: ${{ runner.os == 'Linux' }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=x86_64-unknown-linux-gnu.tar.gz
+          nextest_sha=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a
+          url="https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-$archive"
+          file="${url##*/}"
+          curl --fail --silent --show-error --location --retry 3 --output "$file" "$url"
+          echo "$nextest_sha  $file" | sha256sum --check --status
+          mkdir nextest-tools
+          tar -xzf "$file" -C nextest-tools cargo-nextest
+          echo "$RUNNER_TEMP/nextest-tools" >> "$GITHUB_PATH"
+      - name: Check nextest filters
+        if: ${{ runner.os == 'Linux' }}
+        run: python3 scripts/check-nextest-filters.py
       - if: ${{ runner.os == 'Windows' }}
         run: |
           cargo fmt --all -- --check

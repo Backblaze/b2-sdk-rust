@@ -1370,3 +1370,207 @@ fn parallel_target_debug_distinguishes_redacted_name_and_id() {
     assert_eq!(format!("{named:?}"), "Name([REDACTED])");
     assert_eq!(format!("{pinned:?}"), "Id([REDACTED])");
 }
+
+async fn ready_hashing_chunk(length: usize) -> super::ParallelDownload {
+    use sha1::Digest;
+    let (client, _) = setup().await;
+    let mut reader = client
+        .files()
+        .parallel_download(
+            ParallelDownloadTarget::Name {
+                bucket: BucketName::new("bucket").unwrap(),
+                name: "name".into(),
+            },
+            ParallelDownloadOptions::default(),
+        )
+        .await
+        .unwrap();
+    let bytes = Bytes::from(vec![37; length]);
+    reader.expected_sha1 = Some(format!("{:x}", sha1::Sha1::digest(&bytes)));
+    reader.metadata.content_length = length as u64;
+    reader.size = length as u64;
+    reader.count = 1;
+    reader.next_to_schedule = 1;
+    reader.ready.insert(0, bytes);
+    reader
+}
+
+#[derive(Default)]
+struct HashingWaker(std::sync::atomic::AtomicUsize);
+impl futures_util::task::ArcWake for HashingWaker {
+    fn wake_by_ref(this: &Arc<Self>) {
+        this.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn parallel_hashing_yields_after_each_mebibyte() {
+    use futures_util::Stream;
+    use std::{
+        pin::Pin,
+        sync::atomic::Ordering,
+        task::{Context, Poll},
+    };
+    let length = 5 * 1024 * 1024 / 2;
+    let mut reader = ready_hashing_chunk(length).await;
+    let counter = Arc::new(HashingWaker::default());
+    let waker = futures_util::task::waker_ref(&counter);
+    let mut cx = Context::from_waker(&waker);
+    for wakes in 1..=2 {
+        assert!(Pin::new(&mut reader).poll_next(&mut cx).is_pending());
+        assert_eq!(counter.0.load(Ordering::SeqCst), wakes);
+        assert_eq!(reader.ready.len(), 1, "hashing retains the buffer slot");
+        assert_eq!(reader.next_to_emit, 0);
+        assert_eq!(reader.verification(), Verification::Pending);
+    }
+    let Poll::Ready(Some(Ok(bytes))) = Pin::new(&mut reader).poll_next(&mut cx) else {
+        panic!("third poll must deliver the verified chunk");
+    };
+    assert_eq!(bytes, Bytes::from(vec![37; length]));
+    assert_eq!(reader.verification(), Verification::Verified);
+    assert_eq!(counter.0.load(Ordering::SeqCst), 2);
+    assert!(reader.ready.is_empty());
+    assert_eq!(reader.next_to_emit, 1);
+    for _ in 0..2 {
+        assert!(matches!(
+            Pin::new(&mut reader).poll_next(&mut cx),
+            Poll::Ready(None)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn parallel_hashing_exact_mebibyte_returns_in_one_poll() {
+    use futures_util::Stream;
+    use std::{
+        pin::Pin,
+        sync::atomic::Ordering,
+        task::{Context, Poll},
+    };
+    let mut reader = ready_hashing_chunk(1024 * 1024).await;
+    let counter = Arc::new(HashingWaker::default());
+    let waker = futures_util::task::waker_ref(&counter);
+    let mut cx = Context::from_waker(&waker);
+    assert!(
+        matches!(Pin::new(&mut reader).poll_next(&mut cx), Poll::Ready(Some(Ok(bytes))) if bytes.len() == 1024 * 1024)
+    );
+    assert_eq!(reader.verification(), Verification::Verified);
+    assert_eq!(counter.0.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn parallel_hashing_rejects_final_large_chunk_before_delivery() {
+    use futures_util::Stream;
+    use std::{
+        pin::Pin,
+        task::{Context, Poll},
+    };
+    let mut reader = ready_hashing_chunk(5 * 1024 * 1024 / 2).await;
+    reader.expected_sha1 = Some("0".repeat(40));
+    let counter = Arc::new(HashingWaker::default());
+    let waker = futures_util::task::waker_ref(&counter);
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut reader).poll_next(&mut cx).is_pending());
+    assert!(Pin::new(&mut reader).poll_next(&mut cx).is_pending());
+    let Poll::Ready(Some(Err(error))) = Pin::new(&mut reader).poll_next(&mut cx) else {
+        panic!("checksum error must replace the final chunk");
+    };
+    assert_eq!(error.kind(), crate::ErrorKind::ChecksumMismatch);
+    assert_eq!(reader.verification(), Verification::Failed);
+}
+
+#[tokio::test]
+async fn parallel_terminal_progress_precedes_end_or_error_exactly_once() {
+    use futures_util::Stream;
+    use std::{
+        pin::Pin,
+        sync::atomic::{AtomicUsize, Ordering},
+        task::Context,
+        time::Duration,
+    };
+    for fail in [false, true] {
+        let mut reader = ready_hashing_chunk(5).await;
+        reader.finished = !fail;
+        if fail {
+            reader.expected_sha1 = Some("0".repeat(40));
+        }
+        let delivered = Arc::new(AtomicUsize::new(0));
+        let count = delivered.clone();
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let release_rx = Mutex::new(release_rx);
+        reader.progress = super::ProgressState::Reporting(
+            crate::progress::ProgressGuard::new(
+                crate::progress::Callback::new(move |done, total| {
+                    assert_eq!((done, total), (0, Some(5)));
+                    entered_tx.send(()).unwrap();
+                    release_rx
+                        .lock()
+                        .unwrap()
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap();
+                    count.fetch_add(1, Ordering::SeqCst);
+                }),
+                Some(5),
+            )
+            .unwrap(),
+        );
+        let waker = futures_util::task::noop_waker();
+        let mut cx = Context::from_waker(&waker);
+        assert!(Pin::new(&mut reader).poll_next(&mut cx).is_pending());
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(delivered.load(Ordering::SeqCst), 0);
+        release_tx.send(()).unwrap();
+        let terminal = tokio::time::timeout(Duration::from_secs(5), reader.next())
+            .await
+            .unwrap();
+        if fail {
+            assert_eq!(
+                terminal.unwrap().unwrap_err().kind(),
+                crate::ErrorKind::ChecksumMismatch
+            );
+        } else {
+            assert!(terminal.is_none());
+        }
+        assert_eq!(delivered.load(Ordering::SeqCst), 1);
+        for _ in 0..2 {
+            assert!(reader.next().await.is_none());
+        }
+        assert_eq!(delivered.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn parallel_drop_while_terminal_progress_pending_does_not_wait() {
+    use futures_util::Stream;
+    use std::{pin::Pin, task::Context, time::Duration};
+    let mut reader = ready_hashing_chunk(5).await;
+    reader.finished = true;
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let (finished_tx, finished_rx) = std::sync::mpsc::channel();
+    let release_rx = Mutex::new(release_rx);
+    reader.progress = super::ProgressState::Reporting(
+        crate::progress::ProgressGuard::new(
+            crate::progress::Callback::new(move |_, _| {
+                entered_tx.send(()).unwrap();
+                release_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap();
+                finished_tx.send(()).unwrap();
+            }),
+            Some(5),
+        )
+        .unwrap(),
+    );
+    let waker = futures_util::task::noop_waker();
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut reader).poll_next(&mut cx).is_pending());
+    entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    drop(reader);
+    // Dropping returned while the callback was still waiting for this signal.
+    release_tx.send(()).unwrap();
+    finished_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+}

@@ -1,7 +1,7 @@
 #![cfg(feature = "simulator")]
 use backblaze::auth::{FileStore, InMemoryStore, SessionStore, SessionStoreError, StoredSession};
 use backblaze::transport::Simulator;
-use backblaze::{Client, ClientOptions};
+use backblaze::{Client, ClientOptions, Secret};
 use std::sync::Arc;
 
 fn private_tempdir() -> tempfile::TempDir {
@@ -36,7 +36,7 @@ fn custom_json_store_round_trips_token_via_explicit_persistence() {
     let persisted = original.to_persisted_json().unwrap();
     assert!(!format!("{persisted:?}").contains("synthetic-token"));
     let restored: StoredSession = serde_json::from_str(&persisted).unwrap();
-    assert_eq!(restored.authorization_token, "synthetic-token");
+    assert_eq!(restored.authorization_token.expose(), "synthetic-token");
     assert_eq!(restored.application_key_id, "synthetic-id");
 }
 #[test]
@@ -45,7 +45,7 @@ fn in_memory_store_round_trips_and_clears_only_the_requested_key() {
     let first = session();
     let mut second = first.clone();
     second.application_key_id = "second".into();
-    second.authorization_token = "second-token".into();
+    second.authorization_token = Secret::new("second-token".into());
     store.save(&first).unwrap();
     store.save(&second).unwrap();
     assert_eq!(
@@ -53,14 +53,20 @@ fn in_memory_store_round_trips_and_clears_only_the_requested_key() {
             .load(&first.application_key_id)
             .unwrap()
             .unwrap()
-            .authorization_token,
-        first.authorization_token
+            .authorization_token
+            .expose(),
+        first.authorization_token.expose()
     );
     store.clear(&first.application_key_id).unwrap();
     assert!(store.load(&first.application_key_id).unwrap().is_none());
     assert_eq!(
-        store.load("second").unwrap().unwrap().authorization_token,
-        second.authorization_token
+        store
+            .load("second")
+            .unwrap()
+            .unwrap()
+            .authorization_token
+            .expose(),
+        second.authorization_token.expose()
     );
 }
 
@@ -122,9 +128,9 @@ fn file_store_saves_a_document_at_the_one_mib_limit() {
     let mut saved = session();
     store.save(&saved).unwrap();
     let remaining = (1 << 20) - std::fs::metadata(&path).unwrap().len() as usize;
-    saved
-        .authorization_token
-        .extend(std::iter::repeat_n('x', remaining));
+    let mut token = saved.authorization_token.expose().clone();
+    token.extend(std::iter::repeat_n('x', remaining));
+    saved.authorization_token = Secret::new(token);
     store.save(&saved).unwrap();
     assert_eq!(std::fs::metadata(&path).unwrap().len(), 1 << 20);
     assert_eq!(
@@ -133,8 +139,9 @@ fn file_store_saves_a_document_at_the_one_mib_limit() {
             .unwrap()
             .unwrap()
             .authorization_token
+            .expose()
             .len(),
-        saved.authorization_token.len()
+        saved.authorization_token.expose().len()
     );
 }
 
@@ -146,7 +153,7 @@ fn oversized_save_preserves_previous_bytes() {
     store.save(&session()).unwrap();
     let before = std::fs::read(&path).unwrap();
     let mut huge = session();
-    huge.authorization_token = "x".repeat((1 << 20) + 1);
+    huge.authorization_token = Secret::new("x".repeat((1 << 20) + 1));
     assert!(store.save(&huge).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
@@ -705,7 +712,7 @@ async fn malformed_cached_token_forces_reauthorization() {
     let path = dir.path().join("session.json");
     let store = Arc::new(FileStore::new(path));
     let mut invalid = session();
-    invalid.authorization_token = "invalid\nheader".into();
+    invalid.authorization_token = Secret::new("invalid\nheader".into());
     store.save(&invalid).unwrap();
     let sim = Simulator::new();
     Client::new(
@@ -868,7 +875,7 @@ fn memory_cache_matches_keys_and_clears_only_the_selected_entry() {
     let first = session();
     let mut second = first.clone();
     second.application_key_id = "second".into();
-    second.authorization_token = "second-token".into();
+    second.authorization_token = Secret::new("second-token".into());
     assert!(cache.load(&first.application_key_id).unwrap().is_none());
     cache.save(&first).unwrap();
     cache.save(&second).unwrap();
@@ -877,8 +884,9 @@ fn memory_cache_matches_keys_and_clears_only_the_selected_entry() {
             .load(&first.application_key_id)
             .unwrap()
             .unwrap()
-            .authorization_token,
-        first.authorization_token
+            .authorization_token
+            .expose(),
+        first.authorization_token.expose()
     );
     cache.clear(&first.application_key_id).unwrap();
     assert!(cache.load(&first.application_key_id).unwrap().is_none());
@@ -887,8 +895,9 @@ fn memory_cache_matches_keys_and_clears_only_the_selected_entry() {
             .load(&second.application_key_id)
             .unwrap()
             .unwrap()
-            .authorization_token,
-        second.authorization_token
+            .authorization_token
+            .expose(),
+        second.authorization_token.expose()
     );
 }
 

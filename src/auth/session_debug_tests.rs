@@ -6,7 +6,7 @@ fn session_debug_redacts_credentials_in_endpoints() {
     .unwrap();
     let session = super::AuthSession::new(
         response.account_id,
-        "session-canary".into(),
+        crate::Secret::new("session-canary".into()),
         "https://api.backblazeb2.com/?Authorization=session-canary".into(),
         "https://f000.backblazeb2.com/?Authorization=session-canary".into(),
         "https://s3.backblazeb2.com/?Authorization=session-canary".into(),

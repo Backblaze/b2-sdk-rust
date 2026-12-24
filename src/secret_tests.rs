@@ -121,7 +121,7 @@ mod migrated_debug_secrets_tests {
             "transport/fixtures/authorize_account_master.json"
         ))
         .unwrap();
-        value.authorization_token = "account-token-canary".into();
+        value.authorization_token = Secret::new("account-token-canary".into());
         redacted(&value, "account-token-canary");
     }
 
@@ -160,7 +160,7 @@ mod migrated_debug_secrets_tests {
             "transport/fixtures/authorize_account_master.json"
         ))
         .unwrap();
-        value.authorization_token = "wire-token-canary".into();
+        value.authorization_token = Secret::new("wire-token-canary".into());
         assert!(
             serde_json::to_value(&value)
                 .unwrap()
@@ -185,7 +185,7 @@ mod migrated_debug_secrets_tests {
         let response_json = serde_json::to_string(&response).unwrap();
         let session_json = serde_json::to_string(&session).unwrap();
         assert!(!response_json.contains("authorizationToken"));
-        assert!(!response_json.contains(&response.authorization_token));
+        assert!(!response_json.contains(response.authorization_token.expose()));
         assert!(!session_json.contains("authorizationToken"));
         assert!(!session_json.contains("stored-token-canary"));
     }

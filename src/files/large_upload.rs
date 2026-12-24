@@ -10,7 +10,7 @@ use crate::types::{BucketId, Encryption, FileId, Sha1Digest, file::FileVersion};
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
 use http::{HeaderValue, Request, header};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 use std::sync::Arc;
 use std::time::Duration;
@@ -170,7 +170,84 @@ async fn part_attempt_body(
     }
 }
 
-const LARGE_FILE_LIMIT_BYTES: u64 = 10_000_000_000_000;
+pub(super) const MAX_LARGE_FILE_PARTS: u16 = 10_000;
+pub(super) const LARGE_FILE_LIMIT_BYTES: u64 = 10_000_000_000_000;
+pub(super) const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const START_CANCEL_GRACE: Duration = Duration::from_secs(30);
+const DEFAULT_PAGE_SIZE: u32 = 100;
+const MAX_PART_PAGE_SIZE: u32 = 1000;
+const MAX_UNFINISHED_PAGE_SIZE: u32 = 100;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileIdRequest<'a> {
+    file_id: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PartListRequest<'a> {
+    file_id: &'a str,
+    max_part_count: u32,
+    start_part_number: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnfinishedListRequest<'a> {
+    bucket_id: &'a BucketId,
+    max_file_count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_prefix: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_file_id: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RetentionRequest<'a> {
+    mode: &'a str,
+    retain_until_timestamp: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EncryptionRequest<'a> {
+    algorithm: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    customer_key: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    customer_key_md5: Option<&'a str>,
+    mode: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StartRequest<'a> {
+    bucket_id: &'a BucketId,
+    content_type: &'a str,
+    file_info: &'a std::collections::BTreeMap<String, String>,
+    file_name: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file_retention: Option<RetentionRequest<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    legal_hold: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server_side_encryption: Option<EncryptionRequest<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FinishRequest<'a> {
+    file_id: &'a FileId,
+    part_sha1_array: &'a [String],
+}
+
+fn encode_request(value: &impl Serialize) -> Result<Bytes, Error> {
+    serde_json::to_vec(value)
+        .map(Bytes::from)
+        .map_err(|_| Error::serialization("invalid large upload request"))
+}
 
 fn checked_part_size(size: u64) -> Result<usize, Error> {
     // A byte buffer cannot exceed isize::MAX even when its length fits in usize.
@@ -192,10 +269,10 @@ fn validate_large_layout(length: u64, part_size: u64) -> Result<u64, Error> {
         ));
     }
     let parts = length.div_ceil(part_size);
-    if parts > 10_000 {
+    if parts > u64::from(MAX_LARGE_FILE_PARTS) {
         return Err(Error::invalid_config(format!(
             "large upload requires a part size of at least {} bytes",
-            length.div_ceil(10_000)
+            length.div_ceil(u64::from(MAX_LARGE_FILE_PARTS))
         )));
     }
     if parts < 2 {
@@ -282,7 +359,7 @@ struct CancelOnDrop {
     client: crate::Client,
     id: Option<FileId>,
     runtime: Option<tokio::runtime::Handle>,
-    tasks: Option<tokio::task::JoinSet<Result<(), Error>>>,
+    tasks: tokio::task::JoinSet<Result<(), Error>>,
     cleanup_tracker: Option<crate::files::upload::CleanupTracker>,
 }
 impl CancelOnDrop {
@@ -290,7 +367,7 @@ impl CancelOnDrop {
     async fn cancel(&mut self) -> bool {
         let Some(id) = &self.id else { return false };
         let failed = match tokio::time::timeout(
-            std::time::Duration::from_secs(30),
+            CLEANUP_TIMEOUT,
             cancel_large_file(&self.client, id),
         )
         .await
@@ -307,10 +384,10 @@ pub(super) async fn cancel_large_file(
     client: &crate::Client,
     id: &FileId,
 ) -> Result<http::Response<Bytes>, Error> {
-    let body = serde_json::json!({"fileId": id}).to_string();
-    client
-        .send_api("b2_cancel_large_file", Bytes::from(body))
-        .await
+    let body = encode_request(&FileIdRequest {
+        file_id: id.as_str(),
+    })?;
+    client.send_api("b2_cancel_large_file", body).await
 }
 
 /// Cancel a detached upload with a separate deadline for each API attempt.
@@ -320,7 +397,9 @@ pub(super) async fn cancel_large_file_in_background(
 ) -> Result<(), Error> {
     const ENDPOINT: &str = "b2_cancel_large_file";
     const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(60);
-    let body = Bytes::from(serde_json::json!({"fileId": id}).to_string());
+    let body = encode_request(&FileIdRequest {
+        file_id: id.as_str(),
+    })?;
     let (policy, sleeper, seed) = client.upload_retry_settings();
     retry::run(
         policy,
@@ -347,17 +426,13 @@ pub(super) async fn cancel_large_file_in_background(
 
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
-        let mut tasks = self.tasks.take();
-        if let Some(tasks) = tasks.as_mut() {
-            tasks.abort_all();
-        }
+        let mut tasks = std::mem::take(&mut self.tasks);
+        tasks.abort_all();
         if let (Some(id), Some(handle)) = (self.id.take(), self.runtime.as_ref()) {
             let client = self.client.clone();
             let completion = self.cleanup_tracker.as_ref().map(|tracker| tracker.start());
             handle.spawn(async move {
-                if let Some(tasks) = tasks.as_mut() {
-                    while tasks.join_next().await.is_some() {}
-                }
+                while tasks.join_next().await.is_some() {}
                 let failed = cancel_large_file_in_background(&client, &id).await.is_err();
                 if let Some(completion) = completion {
                     completion.complete(failed);
@@ -446,13 +521,8 @@ pub struct Part {
     pub content_sha1: String,
 }
 
-async fn parts_page(
-    client: &crate::Client,
-    request: serde_json::Value,
-) -> Result<serde_json::Value, Error> {
-    let response = client
-        .send_api("b2_list_parts", Bytes::from(request.to_string()))
-        .await?;
+async fn parts_page(client: &crate::Client, request: Bytes) -> Result<serde_json::Value, Error> {
+    let response = client.send_api("b2_list_parts", request).await?;
     if !response.status().is_success() {
         return Err(Error::from_api_response(&response));
     }
@@ -465,13 +535,10 @@ pub type UnfinishedFile = super::VersionMarker;
 
 async fn unfinished_page(
     client: &crate::Client,
-    request: serde_json::Value,
+    request: Bytes,
 ) -> Result<serde_json::Value, Error> {
     let response = client
-        .send_api(
-            "b2_list_unfinished_large_files",
-            Bytes::from(request.to_string()),
-        )
+        .send_api("b2_list_unfinished_large_files", request)
         .await?;
     if !response.status().is_success() {
         return Err(Error::from_api_response(&response));
@@ -496,8 +563,8 @@ impl FilesClient {
         options: Option<ListPartsOptions>,
     ) -> Result<impl futures_util::Stream<Item = Result<Part, Error>> + Send + 'static, Error> {
         let options = options.unwrap_or_default();
-        let size = options.page_size.unwrap_or(100);
-        if !(1..=1000).contains(&size) {
+        let size = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_PART_PAGE_SIZE).contains(&size) {
             return Err(Error::invalid_config(
                 "part page size must be between 1 and 1000",
             ));
@@ -511,7 +578,15 @@ impl FilesClient {
         Ok(crate::listing::paginate(
             state,
             move |(client, id, cursor, mut seen)| async move {
-                let mut page = parts_page(&client, serde_json::json!({"fileId": id, "startPartNumber": cursor, "maxPartCount": size})).await?;
+                let mut page = parts_page(
+                    &client,
+                    encode_request(&PartListRequest {
+                        file_id: id.as_str(),
+                        max_part_count: size,
+                        start_part_number: cursor,
+                    })?,
+                )
+                .await?;
                 let parts = serde_json::from_value::<Vec<Part>>(
                     page.get_mut("parts")
                         .map(std::mem::take)
@@ -522,7 +597,7 @@ impl FilesClient {
                     None | Some(serde_json::Value::Null) => None,
                     Some(value) => match value.as_u64() {
                         Some(0) => None,
-                        Some(n) if n > cursor && n <= 10_000 => Some(n),
+                        Some(n) if n > cursor && n <= u64::from(MAX_LARGE_FILE_PARTS) => Some(n),
                         _ => return Err(Error::serialization("invalid part listing cursor")),
                     },
                 };
@@ -555,8 +630,8 @@ impl FilesClient {
         Error,
     > {
         let options = options.unwrap_or_default();
-        let size = options.page_size.unwrap_or(100);
-        if !(1..=100).contains(&size) {
+        let size = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_UNFINISHED_PAGE_SIZE).contains(&size) {
             return Err(Error::invalid_config(
                 "unfinished file page size must be between 1 and 100",
             ));
@@ -571,13 +646,12 @@ impl FilesClient {
         Ok(crate::listing::paginate(
             state,
             move |(client, bucket, options, cursor, mut seen)| async move {
-                let mut request = serde_json::json!({"bucketId": bucket, "maxFileCount": size});
-                if let Some(prefix) = &options.prefix {
-                    request["namePrefix"] = prefix.as_str().into();
-                }
-                if let Some(cursor) = &cursor {
-                    request["startFileId"] = cursor.as_str().into();
-                }
+                let request = encode_request(&UnfinishedListRequest {
+                    bucket_id: &bucket,
+                    max_file_count: size,
+                    name_prefix: options.prefix.as_deref(),
+                    start_file_id: cursor.as_deref(),
+                })?;
                 let mut page = unfinished_page(&client, request).await?;
                 let entries = serde_json::from_value::<Vec<UnfinishedFile>>(
                     page.get_mut("files").map(std::mem::take).ok_or_else(|| {
@@ -909,7 +983,7 @@ impl FilesClient {
                 tokio::select! {
                     biased;
                     result = &mut request => result,
-                    _ = wait_for_cancel(signal) => match tokio::time::timeout(std::time::Duration::from_secs(30), &mut request).await {
+                    _ = wait_for_cancel(signal) => match tokio::time::timeout(START_CANCEL_GRACE, &mut request).await {
                         Ok(result) => result,
                         Err(_) => Err(Error::new(crate::ErrorKind::Timeout, "multipart start timed out; its outcome is unknown")),
                     },
@@ -955,7 +1029,7 @@ impl FilesClient {
             client: self.client.clone(),
             id: cancel_on_failure.then(|| id.clone()),
             runtime: tokio::runtime::Handle::try_current().ok(),
-            tasks: Some(tokio::task::JoinSet::new()),
+            tasks: tokio::task::JoinSet::new(),
             cleanup_tracker: options.cleanup_tracker.clone(),
         };
         if let Some(completion) = start_completion {
@@ -1003,7 +1077,7 @@ impl FilesClient {
                         .as_ref()
                         .map(crate::progress::Meter::reporter),
                 },
-                guard.tasks.as_mut().expect("multipart task set exists"),
+                &mut guard.tasks,
             )
             .await;
         let result = match result {
@@ -1062,8 +1136,11 @@ impl FilesClient {
             if !seen_cursors.insert(cursor) {
                 return Err(Error::serialization("part listing cursor repeated"));
             }
-            let request =
-                serde_json::json!({"fileId":file_id,"startPartNumber":cursor,"maxPartCount":1000});
+            let request = encode_request(&PartListRequest {
+                file_id,
+                max_part_count: MAX_PART_PAGE_SIZE,
+                start_part_number: cursor,
+            })?;
             let page = parts_page(&self.client, request).await?;
             let values = page
                 .get("parts")
@@ -1154,11 +1231,12 @@ impl FilesClient {
         let mut seen = std::collections::HashSet::new();
         let mut matching = Vec::new();
         loop {
-            let mut request =
-                serde_json::json!({"bucketId":bucket,"namePrefix":name,"maxFileCount":100});
-            if let Some(cursor) = &cursor {
-                request["startFileId"] = serde_json::json!(cursor);
-            }
+            let request = encode_request(&UnfinishedListRequest {
+                bucket_id: bucket,
+                max_file_count: MAX_UNFINISHED_PAGE_SIZE,
+                name_prefix: Some(name),
+                start_file_id: cursor.as_deref(),
+            })?;
             let page = unfinished_page(&self.client, request).await?;
             let files = page
                 .get("files")
@@ -1196,34 +1274,52 @@ impl FilesClient {
             .map_err(|_| Error::invalid_config("invalid file name"))?;
         options.headers(&encoded)?;
         let info: std::collections::BTreeMap<_, _> = options.file_info.iter().cloned().collect();
-        let mut start = serde_json::json!({"bucketId":bucket,"fileName":name,"contentType":options.content_type,"fileInfo":info});
-        if let Some((mode, millis)) = options.retention_wire()? {
-            start["fileRetention"] =
-                serde_json::json!({"mode":mode, "retainUntilTimestamp":millis});
-        }
-        if let Some(hold) = &options.legal_hold {
-            start["legalHold"] = serde_json::json!(hold.as_str());
-        }
-        if options.sse_b2 {
-            start["serverSideEncryption"] =
-                serde_json::json!({"mode":"SSE-B2", "algorithm":"AES256"});
-        }
-        let secure_headers = if let Some(key) = &options.customer_key {
-            let headers = key.headers()?;
+        let retention = options
+            .retention_wire()?
+            .map(|(mode, millis)| RetentionRequest {
+                mode,
+                retain_until_timestamp: millis,
+            });
+        let secure_headers = options
+            .customer_key
+            .as_ref()
+            .map(|key| key.headers())
+            .transpose()?;
+        let encryption = if let Some(headers) = &secure_headers {
             let get = |name| {
                 headers
                     .get(name)
                     .and_then(|v| v.to_str().ok())
                     .ok_or_else(|| Error::invalid_config("invalid SSE-C header"))
             };
-            start["serverSideEncryption"] = serde_json::json!({"mode":"SSE-C", "algorithm":"AES256", "customerKey":get("x-bz-server-side-encryption-customer-key")?, "customerKeyMd5":get("x-bz-server-side-encryption-customer-key-md5")?});
-            Some(headers)
+            Some(EncryptionRequest {
+                algorithm: "AES256",
+                customer_key: Some(get("x-bz-server-side-encryption-customer-key")?),
+                customer_key_md5: Some(get("x-bz-server-side-encryption-customer-key-md5")?),
+                mode: "SSE-C",
+            })
+        } else if options.sse_b2 {
+            Some(EncryptionRequest {
+                algorithm: "AES256",
+                customer_key: None,
+                customer_key_md5: None,
+                mode: "SSE-B2",
+            })
         } else {
             None
         };
+        let start = encode_request(&StartRequest {
+            bucket_id: bucket,
+            content_type: &options.content_type,
+            file_info: &info,
+            file_name: name,
+            file_retention: retention,
+            legal_hold: options.legal_hold.as_ref().map(|hold| hold.as_str()),
+            server_side_encryption: encryption,
+        })?;
         let response = self
             .client
-            .send_api("b2_start_large_file", Bytes::from(start.to_string()))
+            .send_api("b2_start_large_file", start)
             .await
             .map_err(|e| {
                 self.client
@@ -1286,7 +1382,7 @@ impl FilesClient {
                 client: self.client.clone(),
                 id: Some(file_id.clone()),
                 runtime: tokio::runtime::Handle::try_current().ok(),
-                tasks: None,
+                tasks: tokio::task::JoinSet::new(),
                 cleanup_tracker: options.cleanup_tracker.clone(),
             };
             return Err(if guard.cancel().await {
@@ -1444,7 +1540,10 @@ impl FilesClient {
         identity: FinishIdentity,
         cleanup_id: &mut Option<FileId>,
     ) -> Result<(FileVersion, bool), Error> {
-        let finish = serde_json::json!({"fileId":id,"partSha1Array":hashes}).to_string();
+        let finish = encode_request(&FinishRequest {
+            file_id: id,
+            part_sha1_array: &hashes,
+        })?;
         let (policy, sleeper, seed) = self.client.upload_retry_settings();
         // Once finish is in flight, dropping this future must not cancel a file
         // that may already be finished. Restore cleanup if the first finish was
@@ -1456,10 +1555,12 @@ impl FilesClient {
                 && !matches!(file.content_sha1, crate::types::ContentSha1::HexDigitsAtEnd)
         };
         let get_info = || async {
-            let payload = serde_json::json!({"fileId":id}).to_string();
+            let payload = encode_request(&FileIdRequest {
+                file_id: id.as_str(),
+            })?;
             let response = self
                 .client
-                .send_api("b2_get_file_info", Bytes::from(payload))
+                .send_api("b2_get_file_info", payload)
                 .await
                 .map_err(|e| self.client.upload_operation_error(e, None))?;
             if !response.status().is_success() {
@@ -1494,7 +1595,7 @@ impl FilesClient {
             |_| async {
                 let response = self
                     .client
-                    .send_api("b2_finish_large_file", Bytes::from(finish.clone()))
+                    .send_api("b2_finish_large_file", finish.clone())
                     .await
                     .map_err(|e| self.client.upload_operation_error(e, None))?;
                 if !response.status().is_success() {
@@ -1560,8 +1661,15 @@ impl FilesClient {
         body: &B,
         options: UploadOptions,
     ) -> Result<UploadResult, Error> {
-        self.upload_unknown_with_limit(bucket, name, body, options, 10_000, LARGE_FILE_LIMIT_BYTES)
-            .await
+        self.upload_unknown_with_limit(
+            bucket,
+            name,
+            body,
+            options,
+            usize::from(MAX_LARGE_FILE_PARTS),
+            LARGE_FILE_LIMIT_BYTES,
+        )
+        .await
     }
 
     async fn upload_unknown_with_limit<B: UploadBody>(
@@ -1661,14 +1769,14 @@ impl FilesClient {
             // Unknown-length uploads cannot resume an existing file, so every start here is fresh.
             id: Some(id.clone()),
             runtime: tokio::runtime::Handle::try_current().ok(),
-            tasks: Some(tokio::task::JoinSet::new()),
+            tasks: tokio::task::JoinSet::new(),
             cleanup_tracker: options.cleanup_tracker.clone(),
         };
         // Each in-flight part owns a buffered slab for retry. The scheduler
         // acquires a permit before reading the next slab.
         let concurrency = options.concurrency;
         let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
-        let tasks = guard.tasks.as_mut().expect("multipart task set exists");
+        let tasks = &mut guard.tasks;
         let mut result = async {
             let mut permit = semaphore
                 .clone()
@@ -1794,10 +1902,12 @@ impl FilesClient {
             sleeper,
             seed,
             || async {
-                let payload = serde_json::json!({"fileId":id}).to_string();
+                let payload = encode_request(&FileIdRequest {
+                    file_id: id.as_str(),
+                })?;
                 let response = self
                     .client
-                    .send_api("b2_get_upload_part_url", Bytes::from(payload))
+                    .send_api("b2_get_upload_part_url", payload)
                     .await
                     .map_err(|e| self.client.upload_operation_error(e, secure_headers))?;
                 if !response.status().is_success() {
