@@ -18,7 +18,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util"] }
 bytes = "1" # the quick start uses `bytes::Bytes`
 ```
 
-File operations and the default `reqwest-backend` HTTP transport are available without extra
+File operations and the default `http` transport are available without extra
 feature flags. Use `default-features = false` to opt out of the default feature set.
 
 ## Quick start

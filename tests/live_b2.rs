@@ -1,6 +1,6 @@
 //! Live B2 re-key, multipart, key, retention and notification coverage, plus
 //! offline fixture lifecycle checks.
-#![cfg(all(feature = "reqwest-backend", feature = "unstable-data-plane"))]
+#![cfg(all(feature = "http", feature = "unstable-data-plane"))]
 
 use backblaze::buckets::notifications::{
     NotificationEvent, NotificationRule, NotificationTarget, WebhookTarget,

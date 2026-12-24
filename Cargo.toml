@@ -54,17 +54,19 @@ rustix = { version = "1.1.6", features = ["fs"] }
 rustix-linux-procfs = "0.1.1"
 
 [features]
-default = ["reqwest-backend", "logging", "unstable-data-plane"]
+default = ["http", "reqwest-backend", "logging", "unstable-data-plane"]
 logging = ["dep:tracing"]
 # File operations and associated APIs; included in the default feature set.
 unstable-data-plane = ["dep:hmac", "dep:cap-std", "dep:cap-fs-ext"]
 # In-crate offline test backend (`transport::Simulator`). Always compiled for the crate's own tests.
 simulator = []
 # The default `reqwest` + `rustls` HTTP backend. Drop it to supply a custom `HttpTransport`.
-reqwest-backend = ["dep:reqwest", "dep:hyper-util", "dep:hyper-rustls", "dep:http-body-util", "dep:rustls", "dep:hyper", "dep:tower"]
+http = ["dep:reqwest", "dep:hyper-util", "dep:hyper-rustls", "dep:http-body-util", "dep:rustls", "dep:hyper", "dep:tower"]
+# Deprecated compatibility alias for the 0.2.0 release.
+reqwest-backend = ["http"]
 
 [package.metadata.docs.rs]
-features = ["unstable-data-plane", "simulator", "reqwest-backend"]
+features = ["unstable-data-plane", "simulator", "http"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dev-dependencies]

@@ -43,7 +43,7 @@ fn configurable_timeouts_reject_zero_and_custom_transport_conflicts() {
     }
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 #[tokio::test]
 async fn built_in_client_uses_configured_connect_timeout() {
     use tokio::io::AsyncReadExt;
@@ -77,7 +77,7 @@ async fn built_in_client_uses_configured_connect_timeout() {
     server.abort();
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 #[tokio::test]
 async fn built_in_client_uses_configured_api_timeout() {
     use tokio::io::AsyncReadExt;
@@ -111,7 +111,7 @@ async fn built_in_client_uses_configured_api_timeout() {
     server.abort();
 }
 
-#[cfg(all(feature = "reqwest-backend", feature = "unstable-data-plane"))]
+#[cfg(all(feature = "http", feature = "unstable-data-plane"))]
 #[tokio::test]
 async fn client_options_transfer_timeout_reaches_builtin_transport() {
     use futures_util::StreamExt;

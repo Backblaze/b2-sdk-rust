@@ -45,7 +45,7 @@
 //!
 //! | Feature | Default | Purpose |
 //! | --- | --- | --- |
-//! | `reqwest-backend` | Yes | HTTP transport; disable to provide a custom [`transport::HttpTransport`]. |
+//! | `http` | Yes | HTTP transport; disable to provide a custom [`transport::HttpTransport`]. |
 //! | `logging` | Yes | Structured request and retry events through `tracing`. |
 //! | `unstable-data-plane` | Yes | File operations and associated APIs; enable explicitly when disabling defaults. |
 //! | `simulator` | No | In-process transport for offline testing. |
@@ -80,7 +80,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(all(doctest, feature = "reqwest-backend", feature = "unstable-data-plane"))]
+#[cfg(all(doctest, feature = "http", feature = "unstable-data-plane"))]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 

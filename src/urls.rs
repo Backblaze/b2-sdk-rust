@@ -7,26 +7,26 @@
 //!
 //! # Raw-path sending recipe
 //!
-//! The default `reqwest-backend` feature provides a raw-path-preserving transport for native
+//! The default `http` feature provides a raw-path-preserving transport for native
 //! by-name URLs. This example needs direct `http`, `bytes`, `futures-util`, and `tokio` dependencies
 //! (Tokio's `io-util` feature). Pass a plain URL or `AuthorizedUrl::expose()` as `url`; do not log
 //! the latter because it contains a bearer token. The caller checks status and handles body errors;
 //! this low-level recipe does not add the SDK download helpers' retries or checksum verification.
 //!
 //! ```no_run
-//! # #[cfg(feature = "reqwest-backend")]
-//! use backblaze::transport::{HostPolicy, HttpTransport, ReqwestTransport};
-//! # #[cfg(feature = "reqwest-backend")]
+//! # #[cfg(feature = "http")]
+//! use backblaze::transport::{HostPolicy, HttpTransport, DefaultHttpTransport};
+//! # #[cfg(feature = "http")]
 //! use futures_util::StreamExt;
-//! # #[cfg(feature = "reqwest-backend")]
+//! # #[cfg(feature = "http")]
 //! use tokio::io::AsyncWriteExt;
 //!
-//! # #[cfg(feature = "reqwest-backend")]
+//! # #[cfg(feature = "http")]
 //! async fn save_native_url(url: &str, mut output: impl tokio::io::AsyncWrite + Unpin)
 //!     -> Result<(), Box<dyn std::error::Error>>
 //! {
 //!     let request = http::Request::get(url).body(bytes::Bytes::new())?;
-//!     let transport = ReqwestTransport::new(HostPolicy::Strict)?;
+//!     let transport = DefaultHttpTransport::new(HostPolicy::Strict)?;
 //!     let response = transport.execute_stream(request).await?;
 //!     if !response.status().is_success() {
 //!         return Err(format!("download returned HTTP {}", response.status()).into());

@@ -1,0 +1,3 @@
+kind: Changed
+body: "**Breaking:** Rename the built-in ReqwestTransport and its builder to DefaultHttpTransport and DefaultHttpTransportBuilder, and the default feature to http. The HttpTransport trait keeps its name. The old concrete names and reqwest-backend feature remain deprecated aliases for one release. Raw-path downloads retain their behavior in a separate module."
+time: 2026-12-23T18:00:00Z

@@ -37,7 +37,7 @@ async fn raw_pool_janitor_releases_expired_connections() {
             .unwrap();
         let _ = stopped.await;
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .build()
         .unwrap();
@@ -111,7 +111,7 @@ async fn raw_pool_replaces_a_closed_idle_sender() {
             .await
             .unwrap();
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .build()
         .unwrap();
@@ -177,9 +177,9 @@ async fn raw_pool_replaces_a_closed_idle_sender() {
 #[test]
 fn transport_builder_rejects_each_zero_timeout() {
     for build in [
-        super::ReqwestTransport::builder().connect_timeout(std::time::Duration::ZERO),
-        super::ReqwestTransport::builder().timeout_api(std::time::Duration::ZERO),
-        super::ReqwestTransport::builder().timeout_transfer(std::time::Duration::ZERO),
+        super::DefaultHttpTransport::builder().connect_timeout(std::time::Duration::ZERO),
+        super::DefaultHttpTransport::builder().timeout_api(std::time::Duration::ZERO),
+        super::DefaultHttpTransport::builder().timeout_transfer(std::time::Duration::ZERO),
     ] {
         assert!(build.build().is_err());
     }
@@ -212,7 +212,7 @@ async fn progressing_upload_can_outlast_api_read_ceiling() {
             .await
             .unwrap();
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         // Scale the 1200s API ceiling down to milliseconds; keep ample scheduling slack
         // between body chunks while the total upload still exceeds that ceiling.
@@ -265,7 +265,7 @@ async fn response_consumer_pause_then_steady_chunks_does_not_count_as_idle() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_transfer(std::time::Duration::from_millis(30))
         .build()
@@ -305,7 +305,7 @@ async fn download_body_with_steady_progress_outlasts_idle_timeout() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_transfer(Duration::from_millis(30))
         .build()
@@ -381,7 +381,7 @@ async fn raw_headers_with_byte_progress_outlast_transfer_idle_budget() {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_transfer(std::time::Duration::from_millis(50))
         .build()
@@ -443,7 +443,7 @@ async fn raw_pool_keeps_distinct_origins_on_distinct_connections() {
             .await
             .unwrap();
     });
-    let transport = super::ReqwestTransport::new(HostPolicy::Danger).unwrap();
+    let transport = super::DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
     for (address, expected) in [(first_address, b'a'), (second_address, b'b')] {
         let request = http::Request::get(format!("http://{address}/file/bucket/name"))
             .body(Bytes::new())
@@ -475,7 +475,7 @@ async fn api_response_header_stall_uses_configured_idle_timeout() {
         let _ = peer.read(&mut bytes).await.unwrap();
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_api(std::time::Duration::from_millis(30))
         .build()
@@ -512,7 +512,7 @@ async fn raw_file_body_stall_uses_transfer_idle_timeout() {
             .unwrap();
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_transfer(std::time::Duration::from_millis(30))
         .build()
@@ -552,7 +552,7 @@ async fn by_id_download_body_stall_uses_transfer_idle_timeout() {
             .unwrap();
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_api(std::time::Duration::from_secs(2))
         .timeout_transfer(std::time::Duration::from_millis(30))
@@ -590,7 +590,7 @@ async fn upload_write_backpressure_uses_transfer_idle_timeout() {
         // Keep the receive window closed while the SDK attempts a large b2_upload_part body.
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .timeout_api(std::time::Duration::from_secs(2))
         .timeout_transfer(std::time::Duration::from_millis(30))
@@ -636,7 +636,7 @@ async fn upload_response_body_stall_uses_api_idle_timeout() {
                 .unwrap();
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         });
-        let transport = super::ReqwestTransport::builder()
+        let transport = super::DefaultHttpTransport::builder()
             .host_policy(HostPolicy::Danger)
             .timeout_api(std::time::Duration::from_millis(30))
             .timeout_transfer(std::time::Duration::from_secs(1))
@@ -856,7 +856,7 @@ async fn configured_api_limit_stops_before_next_chunk() {
     use futures_util::StreamExt;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .api_response_limit(3)
         .build()
         .unwrap();
@@ -887,7 +887,7 @@ async fn execute_uses_configured_api_response_limit() {
         assert!(socket.read(&mut request).await.unwrap() > 0);
         socket.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n").await.unwrap();
     });
-    let transport = super::ReqwestTransport::builder()
+    let transport = super::DefaultHttpTransport::builder()
         .host_policy(HostPolicy::Danger)
         .api_response_limit(3)
         .build()

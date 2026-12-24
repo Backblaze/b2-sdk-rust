@@ -39,7 +39,17 @@ async fn buffered_transport_does_not_emulate_streaming() {
     );
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
+#[test]
+#[deny(unfulfilled_lint_expectations)]
+fn legacy_transport_aliases_are_usable_and_deprecated() {
+    #[expect(deprecated)]
+    let builder: ReqwestTransportBuilder = ReqwestTransport::builder();
+    #[expect(deprecated)]
+    let _: ReqwestTransport = builder.build().unwrap();
+}
+
+#[cfg(feature = "http")]
 #[test]
 fn transport_classification_preserves_only_sanitized_diagnostics() {
     let connection = TransportError::new("unexpected transport data");
@@ -195,11 +205,11 @@ mod migrated_host_validation_tests {
     }
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 mod migrated_stream_tests {
     //! A local wire test proves the reqwest transport delivers bytes before the response ends.
     use backblaze::transport::host::HostPolicy;
-    use backblaze::transport::{HttpTransport, ReqwestTransport};
+    use backblaze::transport::{DefaultHttpTransport, HttpTransport};
     use bytes::Bytes;
     use futures_util::StreamExt;
     use http::Request;
@@ -273,7 +283,7 @@ mod migrated_stream_tests {
             receive.recv_timeout(Duration::from_secs(5)).unwrap();
             socket.write_all(b"def").unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = Request::get(format!("http://{address}/stream"))
             .body(Bytes::new())
             .unwrap();
@@ -333,7 +343,7 @@ mod migrated_stream_tests {
                 socket.write_all(headers.as_bytes()).unwrap();
                 socket.write_all(expected).unwrap();
             });
-            let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+            let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
             let request = Request::get(format!("http://{address}/encoded"))
                 .body(Bytes::new())
                 .unwrap();
@@ -366,7 +376,7 @@ mod migrated_stream_tests {
             assert!(request.contains("authorization: demo-token"));
             write!(socket, "HTTP/1.1 302 Found\r\nLocation: http://{destination_addr}/other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = Request::get(format!("http://{source_addr}/source"))
             .header("authorization", "demo-token")
             .body(Bytes::new())
@@ -408,7 +418,7 @@ mod migrated_stream_tests {
                     .unwrap();
                         request.lines().next().unwrap().to_owned()
                     });
-                let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+                let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
                 let request = Request::get(format!("http://{address}{path}"))
                     .body(Bytes::new())
                     .unwrap();
@@ -446,7 +456,7 @@ mod migrated_stream_tests {
             assert!(request.contains("authorization: demo-token"));
             write!(socket, "HTTP/1.1 302 Found\r\nLocation: http://{destination_addr}/other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = Request::get(format!("http://{source_addr}/file/bucket/a/../b"))
             .header("authorization", "demo-token")
             .body(Bytes::new())
@@ -470,7 +480,7 @@ mod migrated_stream_tests {
             if std::env::var_os("B2_TEST_DELAY_PROXY_CHILD").is_some() {
                 std::thread::sleep(Duration::from_millis(5500));
             }
-            let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+            let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
             let request = Request::get("http://127.0.0.1:1/file/bucket/a/../b")
                 .body(Bytes::new())
                 .unwrap();
@@ -535,7 +545,7 @@ mod migrated_stream_tests {
     #[tokio::test]
     async fn raw_name_download_proxy_header_stall_uses_transfer_timeout() {
         if std::env::var_os("B2_TEST_PROXY_STALL_CHILD").is_some() {
-            let transport = ReqwestTransport::builder()
+            let transport = DefaultHttpTransport::builder()
                 .host_policy(HostPolicy::Danger)
                 .timeout_transfer(Duration::from_millis(50))
                 .build()
@@ -595,7 +605,7 @@ mod migrated_stream_tests {
     #[tokio::test]
     async fn raw_name_download_uses_https_proxy_tunnel_without_sending_token_in_connect() {
         if std::env::var_os("B2_TEST_HTTPS_PROXY_CHILD").is_some() {
-            let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+            let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
             let request = Request::get("https://127.0.0.1:1/file/bucket/a/../b")
                 .header("authorization", "demo-token")
                 .body(Bytes::new())
@@ -661,7 +671,7 @@ mod migrated_stream_tests {
     #[tokio::test]
     async fn raw_name_download_honors_no_proxy() {
         if let Ok(address) = std::env::var("B2_TEST_BYPASS_CHILD") {
-            let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+            let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
             let request = Request::get(format!("http://{address}/file/bucket/a/../b"))
                 .body(Bytes::new())
                 .unwrap();
@@ -722,7 +732,7 @@ mod migrated_stream_tests {
     #[tokio::test]
     async fn raw_name_download_reuses_proxy_connections() {
         if std::env::var_os("B2_TEST_PROXY_POOL_CHILD").is_some() {
-            let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+            let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
             for path in ["/file/bucket/a/../b", "/file/bucket/./x"] {
                 let request = Request::get(format!("http://127.0.0.1:1{path}"))
                     .body(Bytes::new())
@@ -806,7 +816,7 @@ mod migrated_stream_tests {
 
     #[test]
     fn raw_transport_debug_identifies_its_pool() {
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         assert!(format!("{transport:?}").contains("PooledClient"));
     }
 
@@ -834,7 +844,7 @@ mod migrated_stream_tests {
             }
             requests
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         for path in ["/file/bucket/first", "/file/bucket/second"] {
             let request = Request::get(format!("http://{address}{path}"))
                 .body(Bytes::new())
@@ -876,7 +886,7 @@ mod migrated_stream_tests {
             write!(socket, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Encoding: gzip\r\nConnection: close\r\n\r\n", expected.len()).unwrap();
             socket.write_all(expected).unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = Request::get(format!("http://{address}/file/bucket/a/../b"))
             .body(Bytes::new())
             .unwrap();
@@ -932,7 +942,7 @@ mod migrated_stream_tests {
         });
         // Keep the transfer watchdog beyond the API ceiling so this checks the response-side
         // deadline separately. At 31 seconds the silent server must still be allowed to reply.
-        let transport = ReqwestTransport::builder()
+        let transport = DefaultHttpTransport::builder()
             .host_policy(HostPolicy::Danger)
             .timeout_transfer(Duration::from_secs(1202))
             .build()
@@ -971,7 +981,7 @@ mod migrated_stream_tests {
             ready_send.send(()).unwrap();
             finish_receive.recv_timeout(Duration::from_secs(5)).unwrap();
         });
-        let transport = ReqwestTransport::builder()
+        let transport = DefaultHttpTransport::builder()
             .host_policy(HostPolicy::Danger)
             .timeout_transfer(Duration::from_secs(1202))
             .build()
@@ -1028,7 +1038,7 @@ mod migrated_stream_tests {
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 .unwrap();
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let chunks = vec![Ok(Bytes::from_static(b"ab")), Ok(Bytes::from_static(b"c"))];
         let body = Box::pin(futures_util::stream::iter(chunks)) as RequestBody;
         let request = Request::post(format!("http://{address}/upload"))
@@ -1079,7 +1089,7 @@ mod migrated_stream_tests {
                 );
             }
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let request = Request::get(format!("http://{address}{path}"))
             .body(Bytes::new())
             .unwrap();
@@ -1252,7 +1262,7 @@ mod migrated_stream_tests {
     #[tokio::test]
     async fn invalid_endpoint_is_rejected_by_both_streaming_entry_points() {
         use backblaze::transport::RequestBody;
-        let transport = ReqwestTransport::new(HostPolicy::Strict).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Strict).unwrap();
         let request = Request::get("/relative").body(Bytes::new()).unwrap();
         let download = transport
             .execute_stream(request)
@@ -1277,7 +1287,7 @@ mod migrated_stream_tests {
                 b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\nshort",
             )
         });
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         let body: RequestBody = Box::pin(futures_util::stream::empty());
         let request = Request::post(format!("http://{address}/upload"))
             .header("content-length", "0")

@@ -13,6 +13,15 @@ The SDK is pre-1.0, so minor releases may include breaking changes. Pin a versio
 
 ## 0.2.0
 
+### Default HTTP transport
+
+**Breaking:** The built-in transport is now `backblaze::transport::DefaultHttpTransport`,
+its builder is `DefaultHttpTransportBuilder`, and its default Cargo feature is `http`.
+Rename `ReqwestTransport` and `ReqwestTransportBuilder` imports and select `http` when
+listing features explicitly. The old concrete type names remain deprecated aliases
+for this release, and `reqwest-backend` remains a deprecated feature alias that
+enables `http`. The `HttpTransport` trait keeps its name for custom backends.
+
 **Breaking:** `StoredSession::authorization_token` and
 `AuthorizeAccountResponse::authorization_token` are now `Secret<String>`, matching
 `UploadUrlResponse`. Read the value with `.expose()` and construct it with
@@ -174,7 +183,7 @@ backblaze = { version = "0.1", default-features = false, features = ["reqwest-ba
 After:
 
 ```toml
-backblaze = { version = "0.2", default-features = false, features = ["reqwest-backend", "unstable-data-plane"] }
+backblaze = { version = "0.2", default-features = false, features = ["http", "unstable-data-plane"] }
 ```
 
 ## 0.1.0

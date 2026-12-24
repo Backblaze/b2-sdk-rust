@@ -289,7 +289,7 @@ fn authorized_url_documents_identity_sources_and_permissions() {
 fn native_url_documents_a_raw_path_sending_recipe() {
     let docs = include_str!("../src/urls.rs");
     for required in [
-        "ReqwestTransport",
+        "DefaultHttpTransport",
         "execute_stream",
         "AsyncWriteExt",
         "raw-path sending recipe",
@@ -301,10 +301,10 @@ fn native_url_documents_a_raw_path_sending_recipe() {
     }
 }
 
-#[cfg(feature = "reqwest-backend")]
+#[cfg(feature = "http")]
 #[tokio::test]
 async fn native_url_recipe_sends_exact_dot_segments_on_wire() {
-    use backblaze::transport::{HostPolicy, ReqwestTransport};
+    use backblaze::transport::{DefaultHttpTransport, HostPolicy};
     use backblaze::types::BucketName;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
@@ -340,7 +340,7 @@ async fn native_url_recipe_sends_exact_dot_segments_on_wire() {
             .auth_url(&identity, "a/../b", Duration::from_secs(60), None)
             .await
             .unwrap();
-        let transport = ReqwestTransport::new(HostPolicy::Danger).unwrap();
+        let transport = DefaultHttpTransport::new(HostPolicy::Danger).unwrap();
         for url in [plain.as_str(), authorized.expose().as_str()] {
             let request = Request::get(url).body(Bytes::new()).unwrap();
             let response =

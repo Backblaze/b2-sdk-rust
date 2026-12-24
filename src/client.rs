@@ -26,8 +26,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-#[cfg(feature = "reqwest-backend")]
-use crate::transport::ReqwestTransport;
+#[cfg(feature = "http")]
+use crate::transport::DefaultHttpTransport;
 
 /// The default authorize endpoint base.
 const DEFAULT_API_BASE: &str = "https://api.backblazeb2.com";
@@ -1509,9 +1509,9 @@ fn resolve_transport(
     if let Some(transport) = injected {
         return Ok(transport);
     }
-    #[cfg(feature = "reqwest-backend")]
+    #[cfg(feature = "http")]
     {
-        let mut builder = ReqwestTransport::builder().host_policy(host_policy);
+        let mut builder = DefaultHttpTransport::builder().host_policy(host_policy);
         if let Some(timeout) = connect_timeout {
             builder = builder.connect_timeout(timeout);
         }
@@ -1523,11 +1523,11 @@ fn resolve_transport(
         }
         Ok(Arc::new(builder.build()?) as Arc<dyn HttpTransport>)
     }
-    #[cfg(not(feature = "reqwest-backend"))]
+    #[cfg(not(feature = "http"))]
     {
         let _ = (host_policy, connect_timeout, timeout_api, timeout_transfer);
         Err(Error::invalid_config(
-            "no transport available: enable the `reqwest-backend` feature or inject one",
+            "no transport available: enable the `http` feature or inject one",
         ))
     }
 }
