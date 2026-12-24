@@ -39,7 +39,7 @@ threshold, verifies integrity with SHA-1, renews the upload URL on retryable fai
   (2,048 with SSE-C or Object Lock); at most 10 file info entries (blazer `b2/b2.go:704`, `b2/writer.go:552`).
 - An upload failure never calls `b2_authorize_account`; it fetches a new upload URL.
 - Retry only when the body is replayable.
-- Defaults follow the Core SDKs page §9 (20 tries for uploads, 5 upload-URL attempts, no whole-call timeout).
+- Defaults follow the documented SDK policy (20 tries for uploads, 5 upload-URL attempts, no whole-call timeout).
 
 ## Decisions on open questions
 - Body type: decided, an `UploadBody` trait with `replayable()`, implemented for `Bytes` and `File`. Blazer

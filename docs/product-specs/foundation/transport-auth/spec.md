@@ -31,9 +31,9 @@ subdomains; the allowlist is overridable only via a
 `danger_`-prefixed builder for the local simulator. No whole-call timeout by default — the caller bounds an
 operation with a deadline. A second consecutive 401 is an error, not a second re-login.
 
-Sources: Core SDKs page §7 (login/token refresh) and §9 (defaults, worked example); the Blazer usage
+Sources: the documented authentication policy (login/token refresh) and the documented defaults and worked example; the Blazer usage
 guide (Client, persistence, custom transport); the agent-readiness R-table (R02–R09). Where the external
-research and the Core SDKs page disagree, the Core SDKs page wins.
+research and the documented SDK policy disagree, the documented SDK policy wins.
 
 ## Requirements
 
@@ -77,7 +77,7 @@ research and the Core SDKs page disagree, the Core SDKs page wins.
 - **R7.** The SDK MUST send `User-Agent: b2-sdk/<version> (rust/<rustc>; <os>/<arch>)`, allow a caller
   suffix appended after it, and reject a suffix containing CR/LF or invalid HTTP header characters.
   (Blazer sends `blazer/<version>` with caller agents prepended, `base/base.go` `getUserAgent`; the
-  `b2-sdk/<version>` token and append order follow Core SDKs §9, recommendation where blazer differs.
+  `b2-sdk/<version>` token and append order follow the documented SDK policy, recommendation where blazer differs.
   Blazer does not validate CR/LF; Rust's `HeaderValue` already refuses it.) — Verify: a unit test
   asserts the formatted header and that `"app/1.0\r\nX-Evil: 1"` fails with `InvalidConfig`.
 - **R8.** Construction MUST accept, through options: a custom transport (the `HttpTransport` trait
@@ -126,7 +126,7 @@ private permissions), storing a JSON document of token + endpoints + part sizes,
 | Offline unit-testable | R1, R3, R4, R8 via the `HttpTransport` mock |
 | `Client` concrete, cheap clone, `Send`/`Sync` | R2 |
 | HTTPS allowlisted host, no redirects | R6 |
-| §9 timeout defaults | R9 |
+| Documented timeout defaults | R9 |
 
 ## Open questions from the intent
 

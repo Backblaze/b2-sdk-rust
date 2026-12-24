@@ -28,9 +28,9 @@ No CORS preflight emulation or origin matching in the SDK; no CORS on the S3 com
 ## Limits & caveats
 Rules replace the whole list: updating one rule means resending all of them, so a caller should read the bucket first. The service caps the number of rules and the size of each list; the SDK surfaces the service error rather than hard-coding numbers that may change. The in-crate simulator does not enforce CORS policy (see `client-simulator`).
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes were verified against blazer [blazer b2types](https://github.com/Backblaze/blazer/blob/main/internal/b2types/b2types.go)
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes were verified against blazer [blazer b2types](https://github.com/Backblaze/blazer/blob/main/internal/b2types/b2types.go)
 (path:line cited per requirement); Rust-specific choices are verified as described by each requirement.
 
 ## Requirements

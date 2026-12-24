@@ -42,17 +42,17 @@ encoded header names and, for the 7,000-byte limit, framing; the SDK applies tha
 before sending. See [B2 file information and HTTP header size limits](https://www.backblaze.com/docs/cloud-storage-file-information). A non-replayable body is not retried automatically.
 Upload URLs and tokens are single-purpose: one in-flight upload per URL.
 
-Sources: Core SDKs page §9 (checksums, retry counts), the Go SDK usage guide "Upload files" and "Stream
+Sources: the documented SDK policy (checksums, retry counts), the Go SDK usage guide "Upload files" and "Stream
 uploads" (`Object.NewWriter`, `ChunkSize`), wire rules for names, info, sizes and chunked encoding. Where
-the research and the Core SDKs page disagree, the Core SDKs page wins.
+research and the Go usage guide differ; this SDK follows the defaults stated here.
 
 Verified against blazer: `X-Bz-File-Name`, `X-Bz-Info-<k>`, `Content-Type`, exact `Content-Length` and
 `X-Bz-Content-Sha1` headers (`base/base.go` `UploadFileWithSSEC`); 5 GB part cap (`base/base.go:1583`); at most 10
 file info entries (`b2/b2.go:704`, `b2/writer.go:552`); a single upload when the size is at most `ChunkSize`
 (`b2/writer.go:63-70`); the URL pool takes a URL back only after success (`b2/writer.go:383-391`). Blazer
 silent or different, kept as recommendations: blazer's threshold is a fixed `ChunkSize` default of 1e8, while the
-Core SDKs page (this spec) uses the recommended part size; blazer escapes with `url.QueryEscape` (space becomes
-`+`, `/` kept, `base/strings.go:22`) while this spec sends `%20` per the Core SDKs page and keeps `/` literal.
+this spec uses the recommended part size; blazer escapes with `url.QueryEscape` (space becomes
+`+`, `/` kept, `base/strings.go:22`) while this spec sends `%20` per the documented SDK policy and keeps `/` literal.
 
 ## Requirements
 
@@ -82,7 +82,7 @@ Core SDKs page (this spec) uses the recommended part size; blazer escapes with `
   `b2_upload_file` and `b2_upload_part`) the SDK MUST discard the upload URL, obtain a new one with `b2_get_upload_url` (at most
   5 attempts) and retry the body, up to 20 tries total, and MUST NOT call `b2_authorize_account`. A 429
   MUST wait for `Retry-After` and retry under the same tries budget (blazer retries 429 in place, not via a new
-  URL). The 20 tries and 5 URL attempts come from the Core SDKs page (blazer allows 5 reuploads, so 6 attempts,
+  URL). The 20 tries and 5 URL attempts come from the documented SDK policy (blazer allows 5 reuploads, so 6 attempts,
   `base/base.go` `MaxReuploads`; recommendation, blazer differs). — Verify:
   `upload_503_fetches_new_url_without_reauthorize` counts authorize calls (0) and URL fetches, and
   `upload_401_renews_upload_token_without_reauthorizing`.
@@ -128,7 +128,7 @@ core-types codec; the size check runs before the first request. Above the thresh
 | Name at most 1,024 bytes, percent-encoded; info limits | R4, R5 |
 | No `b2_authorize_account` on upload failure | R6 |
 | Retry only replayable bodies | R7 |
-| §9 retry and timeout defaults | R6 (20 tries, 5 URL attempts), no whole-call timeout |
+| Documented retry and timeout defaults | R6 (20 tries, 5 URL attempts), no whole-call timeout |
 | Credential and token hygiene, host allowlist | R9 |
 
 ## Open questions from the intent

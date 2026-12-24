@@ -42,7 +42,7 @@ disposition, when given, is part of the authorization request and of the returne
 Sources: blazer `b2/b2.go` (`AuthToken`, `AuthURL`, `Object.URL`), `base/base.go` (`GetDownloadAuthorization`,
 `validDurationSeconds`, `ErrInvalidDuration`), `internal/b2types/b2types.go`
 (`GetDownloadAuthorizationRequest`, `GetDownloadAuthorizationResponse`); Go SDK usage guide, "Share files with a
-download authorization"; Core SDKs page §9.
+download authorization"; the documented SDK policy.
 
 ## Requirements
 

@@ -28,9 +28,9 @@ No webhook delivery, retry or dead-lettering (that is the service and the receiv
 ## Limits & caveats
 Replace-all means two callers racing from a stale read can drop each other's rules; the in-process lock fixes this for one process only, and cross-process safety is the caller's. A rule the service has suspended can only be deleted, not edited: the SDK reads and exposes the suspended state and the caller removes the rule from the replacement list (blazer `b2/notification.go:52-55,69-73`). Reads can carry the signing secret as the service returns it (blazer `b2/notification_rules_wire_test.go:170-172`), so the type redacts it in `Debug`. The simulator stores and validates rules without delivering webhooks (see `client-simulator`); live delivery still requires separate testing.
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes and behavior were verified against blazer
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes and behavior were verified against blazer
 (`internal/b2types/b2types.go`, `base/base.go`, `b2/notification.go`, `b2/notification_rules_wire_test.go`;
 path:line cited per requirement); Rust-specific choices are verified as described by each requirement.
 

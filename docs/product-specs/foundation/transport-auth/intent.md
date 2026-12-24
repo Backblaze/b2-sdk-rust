@@ -42,7 +42,7 @@ host before any token is sent to them.
 - Unit-testable offline, with no live account, through an injected transport.
 - `Client` is `Clone + Send + Sync + 'static` and concrete (no type parameters); clone is cheap.
 - Adopted endpoints must be HTTPS on `*.backblazeb2.com`; redirects are not followed (anti-SSRF).
-- Defaults follow the Core SDKs page §9 (timeouts: none on the whole call; the caller sets a deadline).
+- Defaults follow the documented SDK policy (timeouts: none on the whole call; the caller sets a deadline).
 
 ## Open questions
 - Session persistence format and location for the file store. Resolved: JSON, caller supplies the path,

@@ -28,9 +28,9 @@ Does not set retention or legal hold on a file (`lock-per-file-retention`, `lock
 ## Limits & caveats
 Default retention applies only to files uploaded after it is set, and a per-file retention given at upload overrides it. Compliance retention cannot be shortened or removed by anyone, so a mistaken compliance default on a long period is not recoverable by the SDK. Setting default retention requires Object Lock to be enabled on the bucket and the `writeBucketRetentions` capability (blazer `b2/b2.go:326-327`). Object Lock cannot be enabled on a restricted bucket (for example snapshot) or one with a source replication configuration (`b2/b2.go:337-338`). The simulator applies default retention at upload and copy; its 365-day year convention follows the sibling simulator and is not live-verified.
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes and behavior were verified against blazer
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes and behavior were verified against blazer
 (`internal/b2types/b2types.go`, `b2/b2.go`, `b2/baseline.go`, `base/base.go`; path:line cited per requirement);
 Rust-specific choices are verified as described by each requirement.
 

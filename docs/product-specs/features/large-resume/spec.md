@@ -39,8 +39,7 @@ omitted lock options preserve its settings. Encryption mode and algorithm must m
 synthetic v4 fixtures based on the API documentation provide additional wire-shape coverage; they are not recorded B2 responses. Live B2 has not been exercised in this run. The simulator only issues cursors corresponding to started uploads and rejects IDs it never issued; B2 documents that its own continuation cursor may not identify an actual upload, so this simulator rule is not a claim about live B2.
 
 Sources: Go SDK usage guide "Resume a failed multipart upload" (`Writer.Resume`), SSE-C and lock
-sections, wire rules for large files, Gemini §3.7 (resumability). Where the research and the Core SDKs
-page disagree, the Core SDKs page wins.
+sections, wire rules for large files, Gemini §3.7 (resumability). Where sources disagree, this spec’s stated defaults take precedence.
 
 Verified against blazer: resume lists unfinished files with a name prefix and keeps the exact-name matches
 (`b2/writer.go:458-466`; request `namePrefix`, `bucketId`, `startFileId`, `maxFileCount`, response `files`,

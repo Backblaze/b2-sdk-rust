@@ -36,7 +36,7 @@ the upload; the finish call still receives the ordered `partSha1Array`.
 
 ## Decisions on open questions
 - Adaptive default: decided, no; a fixed default of 4 with the memory formula documented. The 4 comes from the
-  Core SDKs page ("a small pool, e.g. 4"); blazer's `ConcurrentUploads` defaults to 1 when unset
+  the documented SDK policy ("a small pool, e.g. 4"); blazer's `ConcurrentUploads` defaults to 1 when unset
   (`b2/writer.go:638-641`), so the default of 4 is a deliberate deviation. Requirement: spec R1, R3.
 - `JoinSet` versus `buffer_unordered`: decided, `JoinSet` with a semaphore, for explicit abort control. Blazer
   (Go goroutines and a channel, `b2/writer.go:638-650`) is silent on the Rust primitive. Requirement: spec R6, R7.

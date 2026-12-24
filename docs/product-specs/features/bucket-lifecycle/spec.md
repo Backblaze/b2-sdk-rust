@@ -27,9 +27,9 @@ No evaluation of when a rule fires and no preview of which files it will delete;
 ## Limits & caveats
 A lifecycle rule deletes data irreversibly and the SDK cannot undo it, so an empty `fileNamePrefix` (the whole bucket) is accepted but documented as high risk. Rules replace the whole list; resend all of them to change one. Rules act on the service's schedule, not at request time, so a successful update does not mean anything has been deleted yet. The simulator does not enforce lifecycle policy. The service’s [100-rule limit](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules) is enforced by B2, not locally.
 
-Sources: Core SDKs page §9 (defaults); the Blazer usage guide ("Work with buckets" and the matching
-reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the Core SDKs page
-disagree, the Core SDKs page wins. Wire shapes were verified against blazer `internal/b2types/b2types.go`
+Sources: the documented SDK policy (defaults); the Blazer usage guide ("Work with buckets" and the matching
+reference rows); the B2 Native API v4 bucket endpoints. Where the usage guide and the documented SDK policy
+disagree, the documented SDK policy wins. Wire shapes were verified against blazer `internal/b2types/b2types.go`
 (path:line cited per requirement); Rust-specific choices are verified as described by each requirement.
 
 ## Requirements

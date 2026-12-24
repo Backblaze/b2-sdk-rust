@@ -46,4 +46,4 @@ Concurrency is added by `large.concurrent_parts`; this capability defines correc
   (`b2/writer.go:906-907`); it never computes it, so the first-pass hash is a Rust recommendation. Requirement: spec R8.
 - Finish timeout reconciliation: decided, the rule lives in `foundation/errors-retries` and this spec requires
   the behavior. Blazer is silent on it (no `b2_get_file_info` call in `b2/writer.go` finish path, `:879`); the
-  source is the Core SDKs page. Requirement: spec R9.
+  source is the documented SDK policy. Requirement: spec R9.

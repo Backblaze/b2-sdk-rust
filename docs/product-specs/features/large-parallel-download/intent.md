@@ -49,6 +49,6 @@ All resolved:
   and total for a name target; `HEAD` by ID gives the total for an ID target. Requirement: spec R1. Source:
   blazer `b2/reader.go` `downloadChunk` and `initFunc`.
 - **Default chunk size and concurrency?** Decision: 10,000,000 bytes (blazer-verified) and 4 (recommendation,
-  Core SDKs §9 pool size; blazer's zero value is 1). Requirement: spec R4, R9.
+  the documented SDK policy pool size; blazer's zero value is 1). Requirement: spec R4, R9.
 - **Output into a seekable writer?** Decision: out of scope for v1; callers copy the stream themselves.
   Source: blazer offers no such sink.

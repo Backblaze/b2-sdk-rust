@@ -44,7 +44,7 @@ absent fails on the first request with the server's error.
 
 Sources: blazer [b2/reader.go](https://github.com/Backblaze/blazer/blob/main/b2/reader.go) (`Reader`, `downloadChunk`, `thread`, `initFunc`, `Verify`), [base/base.go](https://github.com/Backblaze/blazer/blob/main/base/base.go)
 (`validateRangeResponse`); Go SDK usage guide, "Download files" (ConcurrentDownloads, ChunkSize); Gemini compact
-§3.6-§3.7; Core SDKs page §9 (parts at once 4, 20 tries for downloads).
+§3.6-§3.7; the documented SDK policy (parts at once 4, 20 tries for downloads).
 
 ## Requirements
 
@@ -77,7 +77,7 @@ Sources: blazer [b2/reader.go](https://github.com/Backblaze/blazer/blob/main/b2/
   chunk); a nonconforming chunk MUST fail the whole operation with `ErrorKind::StreamIo` carrying the
   `InvalidRangeResponse` source and MUST NOT be retried. — Verify: `bad_chunk_range_fails_whole_download`.
 - **R7.** A chunk that fails with a retryable error or a short body MUST be retried independently, re-fetching
-  that whole chunk, within the download try budget of `foundation/errors-retries` (20 tries per Core SDKs §9),
+  that whole chunk, within the download try budget of `foundation/errors-retries` (20 tries per the documented SDK policy),
   without restarting other chunks (blazer `thread` `redo`, `maxShortReadAttempts`); the chunk's buffer is reset
   before the retry so no partial bytes are delivered. Before pinning, retryable failures may retry by name;
   after headers reveal the ID, every retry including chunk 0 MUST use that ID. A non-retryable error MUST cancel all in-flight chunks and
